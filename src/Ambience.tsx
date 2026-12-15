@@ -35,7 +35,7 @@ function mixer(){
  return {context,ambient,keys,clip}
 }
 
-export function Ambience({weather,working,quiet,settings}:Props){
+export function useAmbience({weather,working,quiet,settings}:Props){
  const [prefs,set]=useState(load)
  const [audio,connect]=useState<ReturnType<typeof mixer>>()
  const [error,fail]=useState('')
@@ -107,8 +107,7 @@ export function Ambience({weather,working,quiet,settings}:Props){
    return ()=>{cancelled=true;source?.stop()}
  },[working,audio,enabled,visible])
 
- if(!settings)return null
- return <section className="ambience-plugin" aria-label="Office ambience">
+ const controls=settings?<section className="ambience-plugin" aria-label="Office ambience">
    <label><strong>Office ambience</strong><input type="checkbox" checked={enabled} onChange={e=>update({enabled:e.target.checked})}/></label>
    <small>Local recordings · Saved on this device · No AI usage</small>
    {enabled&&<>
@@ -124,5 +123,6 @@ export function Ambience({weather,working,quiet,settings}:Props){
      <small>Typing plays when work starts. Sounds soften during speech and pause when this tab is hidden.</small>
      {error&&<small role="alert">{error}</small>}
    </>}
- </section>
+ </section>:null
+ return {enabled,controls,enable:(enabled:boolean)=>update({enabled})}
 }

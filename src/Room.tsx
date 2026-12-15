@@ -11,6 +11,7 @@ import {useEffect,useRef,useState} from 'react'
 import {lanes,localPeriod,schedule,spaces,frame,H,W,type Panel,type View} from './view'
 
 type Link={
+  position:(left:number,top:number,scale:number,width:number,height:number)=>void
   music:ReturnType<typeof useDeskMusic>
   onSpace:(space:string)=>void
   view:View
@@ -124,9 +125,9 @@ class Lodge extends Phaser.Scene {
         return name==='Rowan'?'Manager':name==='Theo'&&!this.link.view.employees?'Theo':`person:${name}`
       }
     }
-    if(room===2&&x>=354&&x<=815&&y>=322&&y<=490)return 'deskMusic'
+    if(this.link.music.enabled&&room===2&&x>=354&&x<=815&&y>=322&&y<=490)return 'deskMusic'
     if(room===0){
-      if(x>1585&&y>286&&y<522)return 'Archive'
+      if(x>1585&&y>286&&y<522)return 'Tasks'
       if(x>166&&x<301&&y>144&&y<304)return 'Projects'
       if(x>786&&x<846&&y>272&&y<345)return 'Progress'
     }else if(room===1){
@@ -185,6 +186,7 @@ class Lodge extends Phaser.Scene {
     }
     cam.setZoom(f.scale).centerOn(f.x+cam.width/(2*f.scale),f.y+cam.height/(2*f.scale))
 
+    this.link.position(f.x,f.y,f.scale,cam.width,cam.height)
     if(time%1000<dt+30)this.now=new Date()
     const period=v.period==='auto'?localPeriod(this.now.getHours()):v.period??(v.night?'night':'afternoon')
     const {dark,opacity,hue}=phases[period]
@@ -217,7 +219,7 @@ class Lodge extends Phaser.Scene {
         if(a.person&&Math.floor(a.sprite.x/W)===this.space)names.push(a.person.name)
       })
       if(!visible)return
-      if(index===2&&this.link.music.playing)monitorSpectrum(sky,v.motion?this.link.music.spectrum():undefined)
+      if(index===2&&this.link.music.enabled)monitorSpectrum(sky,v.motion&&this.link.music.playing?this.link.music.spectrum():undefined,this.link.music.playing)
       desks(n,actors.map(a=>a.seated))
       atmosphere(sky,index,t,n,v,this.now)
       decor(sky,index,t,v.level??0,this.now)
@@ -240,10 +242,25 @@ class Lodge extends Phaser.Scene {
   }
 }
 
-export default function Room({music,view,select,scale,onSpace}:{music:Link['music'];view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
+export default function Room({studio,music,view,select,scale,onSpace}:{studio?:{pending:number};music:Link['music'];view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
   const parent=useRef<HTMLDivElement>(null)
   const [status,setStatus]=useState('Opening the studio…')
-  const link=useRef<Link>({music,view,select,scale,onSpace,status:setStatus})
+  const musicButton=useRef<HTMLButtonElement>(null),soundButton=useRef<HTMLButtonElement>(null)
+  function position(left:number,top:number,zoom:number,width:number,height:number){
+    function pin(button:HTMLButtonElement|null,x:number,y:number){
+      if(!button)return
+      const px=Math.round((2*W+x-left)*zoom),py=Math.round((y-top)*zoom)
+      const hidden=px<16||px>width-16||py<16||py>height-16
+      if(button.hidden!==hidden)button.hidden=hidden
+      if(!hidden){
+        const transform='translate('+ (px-21)+'px, '+(py-21)+'px)'
+        if(button.style.transform!==transform)button.style.transform=transform
+      }
+    }
+    pin(musicButton.current,402,298)
+    pin(soundButton.current,576,306)
+  }
+  const link=useRef<Link>({position,music,view,select,scale,onSpace,status:setStatus})
   Object.assign(link.current,{music,view,select,scale,onSpace})
   useEffect(()=>{
     const game=new Phaser.Game({
@@ -254,5 +271,12 @@ export default function Room({music,view,select,scale,onSpace}:{music:Link['musi
     return ()=>game.destroy(true)
   },[])
   return <><div className="canvas" ref={parent} aria-label="Connected studio. Drag to pan, use left and right arrows to change rooms, scroll to zoom, or select a person."/>
+    {music.enabled&&<button hidden ref={musicButton} className="desk-badge" aria-pressed={music.playing} title={music.playing?'Pause desk music':'Play desk music'} aria-label={music.playing?'Pause desk music':'Play desk music'} onClick={()=>void music.toggle()}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h4V3h5v9h-1v1h-3v-1H9v-2h1V9h2V6H9v1H7v6H6v1H3v-1H2v-2h1v-1h2z"/></svg>
+    </button>}
+    {studio&&<button hidden ref={soundButton} className="desk-badge sound-inbox" aria-label="Open sound review" title="Open sound review" onClick={()=>select('Audio production')}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 7h2v3H1zm3-3h2v9H4zm3-2h2v12H7zm3 3h2v7h-2zm3 2h2v3h-2z"/></svg>
+      {studio.pending>0&&<b>{studio.pending}</b>}
+    </button>}
     {status&&<div role="status">{status}</div>}</>
 }

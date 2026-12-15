@@ -6,7 +6,7 @@ import {TeamEditor} from './TeamEditor'
 import {teamFor} from './roles'
 import './onboarding.css'
 
-const steps=['Connect Codex','Choose a project','Build your team','Set up voices']
+const steps=['Connect Codex','Choose a project','Build your team','Choose plugins']
 type Props={state:Snapshot;action:Action;finish:()=>void;plugins:ReactNode}
 
 export default function Onboarding({state,action,finish,plugins}:Props){
@@ -53,7 +53,7 @@ export default function Onboarding({state,action,finish,plugins}:Props){
      <TeamEditor key={project.id+JSON.stringify(project.team)} project={project} action={action}/>
      <small>Save your edits before continuing. Later, open Team and select a person to change their Codex model.</small>
    </>:<button onClick={()=>go(1)}>Choose a project first</button>)}
-   {step===3&&<><p>Voice is optional. You can change these choices later in Settings.</p>{plugins}</>}
+   {step===3&&<><p>Optional. Enable what you want now or return to Settings → Plugins later. Audio production is saved per project. Other switches apply to this browser.</p>{plugins}</>}
    <div className="setup-actions">
      {step>0&&<button onClick={()=>go(step-1)}>Back</button>}
      {step<3?<button className="primary" disabled={busy} onClick={()=>go(step+1)}>{step===1&&!project?'Skip project':step===2&&!project?'Skip team':'Continue'}</button>

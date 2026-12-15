@@ -5,7 +5,7 @@ import type {useVoices} from './VoicePlayer'
 import './talk.css'
 
 type Message={speaker:'Director'|'Rowan';message:string}
-export default function Talk({project,player,plugins,back,startListening}:{startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
+export default function Talk({mic,project,player,plugins,back,startListening}:{mic:boolean;startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
  const [history,update]=useState<Message[]>([])
  const [draft,write]=useState('')
  const [pending,wait]=useState(false)
@@ -42,11 +42,11 @@ export default function Talk({project,player,plugins,back,startListening}:{start
      <div ref={end}/>
    </div>
    {error&&<small role="alert">{error}</small>}
-   <Dictation startListening={startListening} current sending={pending} draft={draft} write={write} submit={()=>void ask()} chat
+   <Dictation mic={mic} startListening={startListening} current sending={pending} draft={draft} write={write} submit={()=>void ask()} chat
      recording={player.record} direct={direct&&!draft.trim()?q=>void ask(q):undefined}/>
-   {document.querySelector('meta[name=local-speech]')&&<label>Send speech when I stop recording
+   {mic&&document.querySelector('meta[name=local-speech]')&&<label>Send speech when I stop recording
      <input type="checkbox" checked={direct} disabled={pending||player.quiet} onChange={e=>enable(e.target.checked)}/>
    </label>}
-   <small>Tap the mic to interrupt a spoken reply. {direct?'Start with an empty box to send on stop.':'Review the text and tap the arrow to ask.'}</small>
+   {mic&&<small>Tap the mic to interrupt a spoken reply. {direct?'Start with an empty box to send on stop.':'Review the text and tap the arrow to ask.'}</small>}
  </section>
 }

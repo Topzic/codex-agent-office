@@ -77,3 +77,17 @@ Use **Manager → Talk to Rowan** for questions without creating work. Stop the 
 ## Desk music and manager shortcut
 
 Tap the waveform beside the dictation mic to talk to Rowan. Stop and check the transcript before sending. In Sound & Play, tap the audio desk or either speaker to toggle the [CC0 lo-fi loop by omfgdude](https://opengameart.org/node/74097). Adjust volume in Settings > Plugins.
+
+## Audio production
+
+Open **Settings → Plugins → Audio production** with a project selected. Enable it for that project. Use Local library to audition up to eight references or the built-in chime without a model call. Ask the audio designer for a batch to spend one Codex turn on recipes. The designer uses their project notes and model. Local Stable Audio is optional and off by default. Only select it if its weights are downloaded and terms accepted.
+
+Play the reel, flag takes to revise, then approve the rest. Approval exports selected mono 48 kHz 24-bit WAVs and a manifest under the private data folder shown in the panel. Save WAV downloads a copy. Revision requests create a new batch. Older exports stay intact. Unity import and cue integration are separate work. Never use a demonstration walking sequence as a single step. Ask for individual contacts.
+
+The server reads a local Python interpreter path from runtime/sound-python.local. Use a trusted environment with NumPy, SciPy, soundfile and imageio-ffmpeg. For optional offline AI install Stable Audio 3 and cache Small-SFX in the same OS account. To seed a private library, place short mono 48 kHz 24-bit WAVs in `data/sounds/<project-id>/library` and list their extensionless names in index.json as a JSON array. Use letters, numbers, underscores and hyphens only. Keep the private audio folder alongside database backups as the WAV files are separate.
+
+## Tasks and desk controls
+
+Tasks includes current assignments and previous reports. Settings → Plugins opens a list with one page per plugin. In Sound & Play, the music note toggles playback and the waveform opens the latest pending sound batch. The badge counts pending batches. New installations start with optional plugins off. Disabling either plugin hides its shortcut. The equalizer fills the screen behind the pop filter and rests on a purple baseline.
+
+The last Office setup step and Settings → Plugins share the same switches. Select the plugin name for detailed settings. Audio production applies to the selected project, while music, ambience, voice playback and dictation are browser preferences. Enabling a microphone control does not start recording. Audio production offers an explicit installer for the base tools using uv or Python 3.11–3.13. The optional Stable Audio model requires separate setup and acceptance of its terms.

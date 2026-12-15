@@ -13,3 +13,23 @@
 section.voice-plugin{padding:0;min-height:0;gap:16px}
 .voice-row span{overflow-wrap:anywhere}
 .voice-heading{flex-wrap:wrap}
+
+.plugin-list{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.sheet .plugin-list button:not(.plugin-toggle){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;text-align:left;background:#203f36;border:1px solid #ffffff24;border-radius:14px;padding:14px}
+.sheet .plugin-list button:not(.plugin-toggle):is(:hover,:focus-visible):enabled{background:#294e42;border-color:var(--gold)}
+.plugin-list button>svg:first-child{background:#132d28;color:var(--gold);padding:8px;box-sizing:content-box;border-radius:9px}
+.plugin-list button>svg:last-child{color:#9ec8b6}
+.plugin-list span{display:grid;gap:3px;justify-items:start;overflow-wrap:anywhere;white-space:normal}
+.plugin-list small{font-weight:400;line-height:1.4}
+.plugin-list .plugin-count{color:var(--gold);font-weight:700}
+
+.plugin-choice{display:grid;grid-template-columns:minmax(0,1fr) 54px;align-items:center;background:#203f36;border:1px solid #ffffff24;border-radius:14px}
+.sheet .plugin-choice button:not(.plugin-toggle){border:0;background:transparent;gap:9px;padding:12px}
+.sheet .plugin-toggle{display:flex;justify-content:start;align-items:center;padding:0;border:0;background:none;min-height:44px;width:46px}
+.plugin-toggle span{display:block;width:42px;height:24px;border-radius:16px;background:#112a24;box-shadow:inset 0 0 0 1px #81978d}
+.plugin-toggle span:after{content:'';display:block;width:16px;height:16px;margin:4px;border-radius:50%;background:#ebf1e4}
+.plugin-toggle[aria-checked=true] span{background:var(--gold);box-shadow:none}
+.plugin-toggle[aria-checked=true] span:after{transform:translateX(18px);background:#18322e}
+@media(max-width:390px){.plugin-list button>svg:last-child{display:none}.sheet .plugin-choice button:not(.plugin-toggle){grid-template-columns:auto minmax(0,1fr);padding:10px 6px}.plugin-list button>svg:first-child{padding:4px}}
+
+.sheet .plugin-list .plugin-choice button:not(.primary):not(.entry){border:none}

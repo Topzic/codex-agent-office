@@ -6,7 +6,7 @@ import {assignVoices,selectVoice,type VoiceConfig} from './voices'
 import './plugins.css'
 
 type Status={whisper?:{installed:boolean;installing:boolean;message:string};installed:boolean;installing:boolean;error?:string;size:string;voices:string[]}
-type Props={action:Action;roles:Role[];config:VoiceConfig;save:(v:VoiceConfig)=>void}
+type Props={page?:'Staff voices'|'Dictation';action:Action;roles:Role[];config:VoiceConfig;save:(v:VoiceConfig)=>void}
 
 function voiceLabel(id:string){
  const [prefix,...parts]=id.split('_')
@@ -14,7 +14,7 @@ function voiceLabel(id:string){
  return parts.map(part=>part.charAt(0).toUpperCase()+part.slice(1)).join(' ')+(prefix[0]==='a'?' · US':prefix[0]==='b'?' · UK':'')
 }
 
-export default function Plugins({action,roles,config,save}:Props){
+export default function Plugins({page,action,roles,config,save}:Props){
  const [status,setStatus]=useState<Status>()
  const [check,refresh]=useState(0)
  const [error,fail]=useState('')
@@ -97,8 +97,10 @@ export default function Plugins({action,roles,config,save}:Props){
  }
  const busy=starting||status?.installing
  const change=(patch:Partial<VoiceConfig>)=>save({...config,...patch})
- return <section className="voice-plugin" aria-label="Kokoro voice plugin">
-   <div className="voice-card">
+ return <section className="voice-plugin" aria-label={page??"Kokoro voice plugin"}>
+     {error&&<><small role="alert">{error}</small><button onClick={()=>{fail('');refresh(i=>i+1)}}>Check again</button></>}
+   {page==='Dictation'&&!error&&!status?.whisper&&<small>{status?'Whisper is unavailable on this PC.':'Checking installation…'}</small>}
+   {page!=='Dictation'&&<div className="voice-card">
      <strong><Volume2 size={19}/> Kokoro staff voices</strong>
      <small>English · Generated on your office PC · No audio API charges</small>
      <small>Hear task updates and handoffs. Idle staff stay silent.</small>
@@ -112,7 +114,6 @@ export default function Plugins({action,roles,config,save}:Props){
      </label>}
      {status?.installed&&!enough&&<small>There are too few unique voices for this team.</small>}
      {status?.error&&!busy&&<small role="alert">{status.error}</small>}
-     {error&&<><small role="alert">{error}</small><button onClick={()=>{fail('');refresh(i=>i+1)}}>Check again</button></>}
    <audio ref={audio} hidden={!manual} controls={manual} onEnded={stop}/>
    {status?.installed&&config.enabled&&enough&&<>
      <label>Mute voices<input type="checkbox" checked={config.muted} onChange={e=>change({muted:e.target.checked})}/></label>
@@ -146,8 +147,8 @@ export default function Plugins({action,roles,config,save}:Props){
        </div>
      })}
    </>}
-   </div>
-   {status?.whisper&&<div className="voice-card">
+   </div>}
+   {page!=='Staff voices'&&status?.whisper&&<div className="voice-card">
      <strong>Whisper dictation</strong>
      {status.whisper.installed?<small>Installed · Speech is transcribed on the office PC. Open Manager → Talk to Rowan for a conversation.</small>:<>
        <small>Optional local English recognition. Without it, your browser may send audio to its speech service.</small>

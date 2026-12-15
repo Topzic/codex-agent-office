@@ -266,7 +266,7 @@ export default function Archive({state,action,inspect}:Props) {
   useEffect(()=>{if(selected)top.current?.scrollIntoView({block:'start'})},[selected])
   return <div className="archive" ref={top}>
     {selectedTask?<RecordView key={selected} task={selectedTask} tasks={state.tasks} action={action} inspect={inspect} name={name} open={select} back={()=>select('')}/>:<>
-      <input type="search" aria-label="Search archive" value={filter.query} placeholder="Search requests, decisions and reports…" onChange={e=>change({query:e.target.value})}/>
+      <input type="search" aria-label="Search tasks" value={filter.query} placeholder="Search requests, decisions and reports…" onChange={e=>change({query:e.target.value})}/>
       <div className="ar-grid">
         <select aria-label="Project" value={filter.project} onChange={e=>change({project:e.target.value,role:'',employee:'',department:'',tag:''})}>
           <option value="">All projects</option>

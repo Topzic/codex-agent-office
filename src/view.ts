@@ -8,7 +8,7 @@ export const figures={
 } as const
 
 export type Person='Rowan'|'Theo'
-export type Panel='Plugins'|'Office setup'|'Talk to Rowan'|'Token usage'|'Manager'|'Projects'|'Archive'|'Team'|'Settings'|'Theo'|'Progress'|`person:${string}`
+export type Panel=import('./PluginList').PluginPage|'Plugins'|'Office setup'|'Talk to Rowan'|'Token usage'|'Manager'|'Projects'|'Tasks'|'Team'|'Settings'|'Theo'|'Progress'|`person:${string}`
 export type Employee={avatar?:string;name:string;role:string;state:string;color:number}
 export type Period='morning'|'afternoon'|'sunset'|'evening'|'night'
 export type View={
