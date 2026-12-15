@@ -4,7 +4,19 @@
 
 Codex Agent Office is a Windows web app that turns a local project into a shared workspace for a team of Codex agents. Give the manager a goal, choose a plan, and follow the work through implementation and independent review. You decide when the task is complete.
 
-> **Public showcase** · This repository describes the app. The application, source code, artwork, and private workspaces are kept separately.
+> **Public showcase** · These screenshots show a demo project. The application, source code, original art files, and private workspaces are kept separately.
+
+![Daytime office with four teammates in the studio and the manager chat below](docs/screenshots/office.png)
+
+## Build a team for each project
+
+Open **Team → Edit team** to choose the five-person Core team, the ten-person Game studio, or a custom roster. Keep Rowan as manager and choose two to nine specialists. A custom member gets a name, a role, a brief describing their responsibilities, and an available desk and character.
+
+Select a teammate to change their **Codex model**. Everyone starts on **Automatic · Codex default**. Choices save per project and can be reset individually.
+
+| A six-person team on mobile | A custom specialist’s model and responsibilities |
+| :---: | :---: |
+| <img src="docs/screenshots/custom.png" width="300" alt="Team roster including Ivy, a custom accessibility specialist"> | <img src="docs/screenshots/member.png" width="300" alt="Ivy’s profile with the Codex model set to automatic"> |
 
 ## A task from start to finish
 
@@ -34,4 +46,4 @@ The dashboard runs in a browser and connects to a local Windows service. React h
 
 ## About this project
 
-An independent project by [Topzic](https://github.com/Topzic). This showcase has no installer or public source release. It grants no license to use, sell, redistribute, or adapt the application or its artwork, including for personal or internal organizational use.
+An independent project by [Topzic](https://github.com/Topzic). This showcase has no installer or public source release. It grants no license to use, sell, redistribute, or adapt the application, screenshots, or artwork, including for personal or internal organizational use.
