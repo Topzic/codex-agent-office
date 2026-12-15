@@ -8,7 +8,7 @@ export const figures={
 } as const
 
 export type Person='Rowan'|'Theo'
-export type Panel='Token usage'|'Manager'|'Projects'|'Archive'|'Team'|'Settings'|'Theo'|'Progress'|`person:${string}`
+export type Panel='Plugins'|'Office setup'|'Talk to Rowan'|'Token usage'|'Manager'|'Projects'|'Archive'|'Team'|'Settings'|'Theo'|'Progress'|`person:${string}`
 export type Employee={avatar?:string;name:string;role:string;state:string;color:number}
 export type Period='morning'|'afternoon'|'sunset'|'evening'|'night'
 export type View={
@@ -81,7 +81,7 @@ export function corridorRoute(offset:number,start:Point,end:Point):Point[]{
 // The cells are swept floor corridors, measured against the artwork. Each lane
 // owns a chair and two activity points. Neighbouring cells leave room for arms.
 export type Point=[number,number]
-export type Station={desk?:Point; aisle:number; rest:Point; visit:Point; turn?:number}
+export type Station={standing?:boolean; desk?:Point; aisle:number; rest:Point; visit:Point; turn?:number}
 export const lanes:(Station&{desk:Point})[][]=[
   [
     {desk:[1059,450],aisle:624,rest:[956,772],visit:[1108,807]},
@@ -96,7 +96,7 @@ export const lanes:(Station&{desk:Point})[][]=[
     {desk:[576,461],aisle:636,rest:[424,770],visit:[698,840]},
     // The table starts 38 px south of the aisle. Finish the turn above it.
     {desk:[1155,456],aisle:636,rest:[889,812],visit:[1086,714],turn:36},
-    {desk:[880,456],aisle:636,rest:[1300,651],visit:[1340,622]}
+    {desk:[1340,636],standing:true,aisle:636,rest:[1300,651],visit:[1340,622]}
   ]
 ]
 // Keep the middle leg on the clear aisle. Trim the two right-angle corners

@@ -73,7 +73,7 @@ export class Actor {
     const [x,y]=this.foot,next=this.path[0]
     if(next)this.restingAt=t
     const elapsed=t-this.restingAt
-    const seated=!!seat&&deskWork(state)&&!next
+    const seated=!!seat&&!this.station.standing&&deskWork(state)&&!next
     if(seated&&!this.seated)this.seatedAt=t
     this.seated=seated
     const s=this.sprite, rowan=this.avatar.rig==='rowan', west=this.lane%2===0

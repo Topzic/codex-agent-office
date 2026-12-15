@@ -13,8 +13,11 @@ export function connectRooms(scene:Phaser.Scene){
    const m=mask.context
    for(let y=0;y<H;y++){
      const lower=Math.max(0,Math.min(1,(y-555)/105))
-     const left=(i===0?237:283)-lower*(i===0?178:15)
-     const right=(i===0?696:701)+lower*(i===0?36:2)
+     // Cover the loft plant all the way to its leftmost leaf below the table.
+     const rug=Math.max(0,Math.min(1,(y-675)/135))
+     const left=i===0?237-lower*178:283-lower*15-rug*145
+     // Fade across clear boards before the extra rug at the far edge of the painting.
+     const right=i===0?696+lower*36-Math.min(1,rug*2)*48:701+lower*2
      const edge=m.createLinearGradient(left,0,right,0)
      edge.addColorStop(0,'transparent')
      edge.addColorStop((36+lower*32)/(right-left),'black')
