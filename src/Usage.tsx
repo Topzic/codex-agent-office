@@ -15,11 +15,11 @@ export default function Usage({state}:{state:Snapshot}){
  const [tab,setTab]=useState<Tab>('employee')
  const [task,setTask]=useState('')
  const records=useMemo(()=>{
-   const chats:Task[]=Object.entries(state.talkUsage??{}).filter(([,log])=>log.length).map(([id,log])=>({
-     id:'chat:'+id,project:id,request:'Talk to Rowan',status:'completed',revision:1,log,created:log[0].at,updated:log.at(-1)!.at,
+   const recordsFor=(logs:Snapshot['talkUsage'],title:string):Task[]=>Object.entries(logs??{}).filter(([,log])=>log.length).map(([id,log])=>({
+     id:title+id,project:id,request:title,status:'completed',revision:1,log,created:log[0].at,updated:log.at(-1)!.at,
      active:[],plans:[],tags:[],pin:false,favorite:false
    }))
-   return [...state.tasks,...chats]
+   return [...state.tasks,...recordsFor(state.talkUsage,'Talk to Rowan'),...recordsFor(state.soundUsage,'Audio production')]
  },[state])
  const all=useMemo(()=>turns(records),[records])
  const start=since(days)

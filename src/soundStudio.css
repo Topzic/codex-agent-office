@@ -1,0 +1,9 @@
+.sound-studio strong{display:flex;align-items:center;gap:8px}
+.sound-studio :is(small,button,summary){overflow-wrap:anywhere;white-space:normal}
+.sound-studio textarea{min-width:0;width:100%;min-height:74px}
+.sound-studio summary{color:var(--gold);cursor:pointer;padding:6px 0}
+.sound-studio pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.sound-take{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;border-top:1px solid #ffffff24;padding-top:10px}
+.sound-take details{grid-column:1/-1;min-width:0}
+.sheet .sound-take label{min-height:40px;padding:6px}
+.sound-studio details[open]{display:grid;gap:6px}
