@@ -67,6 +67,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back}:Thread&{r
  const [comment,write]=useState('')
  const [commit,msg]=useState(t.request.split('\n')[0].slice(0,100))
  const [pending,wait]=useState(false)
+ const [retryRevision,confirmRetry]=useState<number>()
  const changed=JSON.stringify(plan)!==JSON.stringify(edited)
  const reviewers=edited?reviewersFor(edited,roles):[]
  const canEdit=['draft','paused','blocked','deferred'].includes(t.status)&&!t.patch
@@ -122,8 +123,22 @@ export default function Assignment({t,tasks,inspect,roles,action,back}:Thread&{r
     <small>Retry sends these notes to the reviewers. They still need to verify the changes. Leave out secrets.</small>
   </label>}
   {!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<small>{blocker(t)?.unity?'Add the remaining in-game results to retry. Copying the checklist won’t run tests. Retry sends results to the reviewers. It uses tokens and cannot run Unity tests.':'Wait for new evidence before retrying. Review uses tokens.'} The writer’s edits stay in place.</small>}
-  {!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="row"><button disabled={pending||(!share&&needsResults(t,evidence))} onClick={()=>act('retry',{...(t.patch&&evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}>{t.patch?'Retry independent checks':'Retry planning'}</button><button onClick={()=>act('stop')}>Cancel</button></div>}
+  {!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="row"><button disabled={pending||(!share&&needsResults(t,evidence))} onClick={()=>!t.patch?confirmRetry(t.revision):act('retry',{...(t.patch&&evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}>{t.patch?'Retry independent checks':'Retry planning'}</button><button onClick={()=>act('stop')}>Cancel</button></div>}
   <Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>
+  {retryRevision===t.revision&&canEdit&&['blocked','paused'].includes(t.status)&&<dialog className="retry-choice" aria-labelledby="retry-title" ref={el=>{if(el&&!el.open){el.showModal();el.querySelector('button')?.focus()}}} onCancel={e=>{e.stopPropagation();confirmRetry(undefined)}} onClick={e=>{if(e.target===e.currentTarget)confirmRetry(undefined)}}>
+    <div className="column">
+      <h3 id="retry-title">Retry planning?</h3>
+      <button className="back" onClick={()=>confirmRetry(undefined)}>Cancel</button>
+      <p>Rowan will draft a new plan using additional Codex tokens.{changed?' You’ll lose unsaved edits.':''}</p>
+      {plan&&!changed&&<>
+        <strong>Current plan · {plan.agents.join(', ')}</strong>
+        <details><summary>Review saved plan</summary><Markdown text={plan.body}/>{[...plan.files].map(path=><div key={path}>{path}</div>)}</details>
+        <small>{plan.kind==='implementation'?'Approval starts work in the live project.':'Approval starts research.'} This uses Codex tokens and skips replanning.</small>
+        <button className="primary" disabled={pending} onClick={()=>{confirmRetry(undefined);void act('approve',{plan})}}>{plan.kind==='implementation'?'Approve and start work':'Approve research'}</button>
+      </>}
+      <button disabled={pending} onClick={()=>{confirmRetry(undefined);void act('retry')}}>Retry planning</button>
+    </div>
+  </dialog>}
   {reportText(t)&&((ready||recorded||local||t.directorApproved)?<details><summary>Review report</summary><div className="bubble"><Markdown source text={reportText(t)}/></div></details>:<div className="bubble"><Markdown source text={reportText(t)}/></div>)}
   {edited&&canEdit?<fieldset disabled={pending}>
     <label>Scope<select value={edited.kind} disabled={!!report} onChange={e=>edit({...edited,combined:undefined,discovery:undefined,kind:e.target.value as Plan['kind'],files:[]})}><option value="research">Research only</option><option value="implementation">Implementation</option></select></label>
