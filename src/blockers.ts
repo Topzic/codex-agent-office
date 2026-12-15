@@ -35,6 +35,8 @@ export function blocker(t:Task){
  const report=!!t.summary&&reason===t.summary
  const detail=/specialist requested a scope decision/i.test(reason)?t.log.at(-2)?.text||reason:reason
  const card=(title:string,why:string,next:string,unity=false)=>({title,why,next,unity})
+ if(t.audio&&!t.patch&&/specialist requested a scope decision|stopped before applying edits|did not return a valid implementation decision/i.test(reason))
+   return card('Audio integration stopped before apply','The writer did not clear the handoff. Approved sounds stay attached. Unity testing comes after the code and audio are installed.','Check the writer’s report for any scope changes. If the plan still covers the work, choose Approve and start work below to retry the writer. Retry planning asks Rowan for a different plan.')
  if(/runtime acceptance incomplete|unity verification.{0,30}blocked|unity (?:mcp|gateway|editor|bridge)[^\n.]{0,80}(unavailable|not available|disconnected|not connected|not running|inaccessible)|(?:missing|pending|awaiting|needs?|requires?) unity (?:verification|checks|testing|handoff)|(?:play|edit) mode[^.\n]{0,80}(unverified|not run|not executed)/i.test(detail)){
    const offline=/unity (?:mcp|gateway|editor|bridge)[^\n.]{0,80}(unavailable|not available|disconnected|not connected|not running|inaccessible)/i.test(detail)
    return card('Unity verification needed',offline?'The reviewers could not reach Unity during the last check. Required tests are still unverified.':'The report lists outstanding Unity checks.',

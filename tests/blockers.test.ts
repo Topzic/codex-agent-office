@@ -12,3 +12,8 @@ test('Unity advice follows the latest failure and limits the checklist to outsta
  task.log[0].text='Rate limit reached'
  assert.equal(blocker(task)?.title,'Usage limit reached')
 })
+test('a pre-apply audio stop sends the director to implementation before testing',()=>{
+ const task:Task={id:'a',project:'p',request:'test',created:0,updated:1,revision:1,plans:[],active:[],tags:[],pin:false,favorite:false,status:'blocked',audio:{batch:'demo',clips:[]},log:[{at:0,by:'Writer',text:'Play Mode not run'},{at:1,by:'Office',text:'Specialist requested a scope decision.'}]}
+ assert.match(blocker(task)!.next,/Approve and start work/)
+ assert.equal(blocker(task)?.unity,false)
+})

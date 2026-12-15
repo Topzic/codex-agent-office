@@ -132,16 +132,19 @@ export default function Assignment({t,tasks,inspect,roles,action,back}:Thread&{r
       <p>Rowan will draft a new plan using additional Codex tokens.{changed?' You’ll lose unsaved edits.':''}</p>
       {plan&&!changed&&<>
         <strong>Current plan · {plan.agents.join(', ')}</strong>
-        <details><summary>Review saved plan</summary><Markdown text={plan.body}/>{[...plan.files].map(path=><div key={path}>{path}</div>)}</details>
+        <details><summary>Review saved plan</summary><Markdown text={plan.body}/>{[...plan.files,...(t.audio?.clips.map(c=>c.path)??[])].map(path=><div key={path}>{path}</div>)}</details>
         <small>{plan.kind==='implementation'?'Approval starts work in the live project.':'Approval starts research.'} This uses Codex tokens and skips replanning.</small>
         <button className="primary" disabled={pending} onClick={()=>{confirmRetry(undefined);void act('approve',{plan})}}>{plan.kind==='implementation'?'Approve and start work':'Approve research'}</button>
       </>}
       <button disabled={pending} onClick={()=>{confirmRetry(undefined);void act('retry')}}>Retry planning</button>
     </div>
   </dialog>}
-  {reportText(t)&&((ready||recorded||local||t.directorApproved)?<details><summary>Review report</summary><div className="bubble"><Markdown source text={reportText(t)}/></div></details>:<div className="bubble"><Markdown source text={reportText(t)}/></div>)}
+  {t.audio&&<div className="bubble"><strong>{t.audio.clips.length} approved sounds · {t.patch?'Included in changes':'Attached to plan'}</strong>
+    <p>Pinewater adds the WAVs and their Unity metadata under Assets/PinewaterAudio (including new folder metadata) with the code. Existing files are protected.</p>
+    <details><summary>Unity destinations</summary>{t.audio.clips.map(c=><div key={c.path} style={{overflowWrap:'anywhere'}}>{c.path}</div>)}</details></div>}
+  {reportText(t)&&((t.audio||ready||recorded||local||t.directorApproved)?<details><summary>{t.audio&&!t.patch?'Original research':'Review report'}</summary><div className="bubble"><Markdown source text={reportText(t)}/></div></details>:<div className="bubble"><Markdown source text={reportText(t)}/></div>)}
   {edited&&canEdit?<fieldset disabled={pending}>
-    <label>Scope<select value={edited.kind} disabled={!!report} onChange={e=>edit({...edited,combined:undefined,discovery:undefined,kind:e.target.value as Plan['kind'],files:[]})}><option value="research">Research only</option><option value="implementation">Implementation</option></select></label>
+    <label>Scope<select value={edited.kind} disabled={!!report||!!t.audio} onChange={e=>edit({...edited,combined:undefined,discovery:undefined,kind:e.target.value as Plan['kind'],files:[]})}><option value="research">Research only</option><option value="implementation">Implementation</option></select></label>
     {edited.kind==='research'&&<label>One researcher, then Rowan
       <input type="checkbox" checked={!!edited.discovery} onChange={e=>edit({...edited,discovery:e.target.checked||undefined})}/>
     </label>}

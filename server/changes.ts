@@ -1,3 +1,4 @@
+import {checkAssets,type Asset} from './audioTransfer.ts'
 import {spawnSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {closeSync, copyFileSync, constants, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync,
@@ -9,7 +10,7 @@ type Snapshot = {path:string; content:string|null; mode:number}
 type Repository = {top:string; head:string; branch:string; index:string; status:string}
 export type Baseline = {root:string; git:Repository|null; files:Snapshot[]}
 export type Edit = {path:string; content:string}
-export type Receipt = {baseline:Baseline; edits:Edit[]; modes:number[]; patch:string}
+export type Receipt = {assets?:Asset[];baseline:Baseline; edits:Edit[]; modes:number[]; patch:string}
 
 const maxBytes=2*1024*1024
 const fail=(reason:string):never=>{throw new Error(reason)}
@@ -127,6 +128,9 @@ function clean(root:string,paths:string[],owned:Edit[]=[]){
   if(flags.split('\0').some(line=>line && !line.startsWith('H ')))fail('Protected Git index flags. Cannot safely edit the selected files.')
 }
 
+export function cleanAudio(root:string,paths:string[]){
+ if(repository(project(root),paths))clean(root,paths)
+}
 function captureFiles(root:string,paths:string[],owned:Edit[]):Baseline{
   const dir=project(root)
   const targets=unique(paths)
@@ -278,6 +282,10 @@ export function diff(root:string,receipt:Receipt):string{
   verify(root,baseline,edits,receipt.modes)
   const expected=planned(baseline,edits)
   if(!expected.length || patchFor(baseline,expected)!==patch)fail('Reviewed changes no longer match')
+  if(receipt.assets){
+    checkAssets(root,receipt.assets)
+    return patch+'\n'+receipt.assets.map(a=>'Added '+a.path+' · SHA256 '+a.hash).join('\n')
+  }
   return patch
 }
 
@@ -301,7 +309,7 @@ function commit(root:string,receipt:Receipt,message:string,preview:boolean){
   const lock=index+'.lock'
   const isolated=index+'.studio-'+randomUUID()
   const stage=(args:string[])=>git(root,args,{index:isolated})
-  const paths=receipt.edits.map(edit=>edit.path)
+  const paths=[...receipt.edits.map(edit=>edit.path),...(receipt.assets??[]).map(a=>a.path)]
   let locked=false
   let hash=''
   try{
@@ -313,6 +321,9 @@ function commit(root:string,receipt:Receipt,message:string,preview:boolean){
       const blob=stage(['cat-file','blob',':./'+edit.path])
       if(blob!==edit.content && blob!==edit.content.replaceAll('\r\n','\n'))
         fail('A Git filter changed the reviewed content: '+edit.path)
+    }
+    for(const a of receipt.assets??[]){
+      if(stage(['rev-parse',':./'+a.path]).trim()!==stage(['hash-object','--no-filters','--',a.path]).trim())fail('Git changed an approved audio asset: '+a.path)
     }
     const entries=stage(['ls-files','--stage','--full-name','-z','--',...paths])
     const prior=existsSync(index)

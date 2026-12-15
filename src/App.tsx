@@ -90,7 +90,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const list=<PluginList project={!!current} pending={state.soundDesk?.pending??0} choose={choosePlugin} enabled={enabled} toggle={togglePlugin}/>
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
-   {page==='Audio production'&&current&&<SoundStudio key={current.id} project={current.id}/>}
+   {page==='Audio production'&&current&&<SoundStudio tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
    {page==='Dictation'&&<label>Enable dictation and voice chat<input type="checkbox" checked={mic} onChange={()=>togglePlugin('Dictation')}/></label>}
    {(page==='Staff voices'||page==='Dictation')&&<Plugins key={page} page={page} action={action} roles={roles} config={player.config} save={player.save}/>}

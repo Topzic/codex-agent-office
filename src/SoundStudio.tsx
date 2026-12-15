@@ -1,10 +1,13 @@
+import type {Task} from './domain'
+import type {Action} from './client'
 import {useEffect,useRef,useState} from 'react'
 import {AudioLines} from 'lucide-react'
 import {request} from './client'
 import type {Studio,Batch} from './soundTypes'
 import './soundStudio.css'
 
-export default function SoundStudio({project}:{project:string}){
+export default function SoundStudio({project,action,tasks,inspect}:{project:string;action:Action;tasks:Task[];inspect:(t:Task)=>Promise<void>}){
+ const [usage,describe]=useState('')
  const [studio,set]=useState<Studio>()
  const [busy,wait]=useState(false),[error,fail]=useState('')
  const [brief,write]=useState(''),[stable,allow]=useState(false)
@@ -18,7 +21,7 @@ export default function SoundStudio({project}:{project:string}){
    player.current?.pause()
    play(-1)
  }
- function select(id:string){stop();show(id);flag([]);note('')}
+ function select(id:string){stop();describe('');show(id);flag([]);note('')}
  async function run(mode:string,body={}){
    wait(true);fail('');stop()
    try{
@@ -55,6 +58,7 @@ export default function SoundStudio({project}:{project:string}){
  }
  const batch=studio?.batches.find(a=>a.id===current)??studio?.batches.find(a=>!a.folder)??studio?.batches[0]
  const artist=studio?.artist
+ const linked=tasks.find(t=>t.audio?.batch===batch?.id&&t.audio&&!['cancelled','rejected'].includes(t.status))
  const locked=!!batch?.folder
  const retained=batch?.clips.map((_,i)=>i).filter(i=>!flags.includes(i))??[]
  const rejected=batch?.clips.some(c=>c.decision==='revise')
@@ -73,7 +77,7 @@ export default function SoundStudio({project}:{project:string}){
          {['synth',...studio.library].map(k=><label key={k}>{k==='synth'?'Soft chime':k}<input type="checkbox" checked={selected.includes(k)} disabled={busy||selected.length>=8&&!selected.includes(k)} onChange={e=>choose(e.target.checked?[...selected,k]:selected.filter(x=>x!==k))}/></label>)}
          <button disabled={busy||!selected.length} onClick={()=>run('render',{brief:'Local selection · '+selected.join(', '),recipes:selected.map(source=>({source,name:source==='synth'?'Soft chime':source}))})}>Preview selection ({selected.length})</button>
        </details>
-       <textarea aria-label="Sound brief" maxLength={450} placeholder="Try three wolf growls, or one soft dirt footstep…" value={brief} onChange={e=>write(e.target.value)}/>
+       <textarea aria-label="Sound brief" maxLength={450} placeholder="Try three soft menu chimes…" value={brief} onChange={e=>write(e.target.value)}/>
        <label>Allow local Stable Audio<input type="checkbox" checked={stable} onChange={e=>allow(e.target.checked)}/></label>
        {artist&&<button disabled={busy||!brief.trim()} onClick={()=>run('render',{brief,designer:true,stable})}>Ask {artist} for a batch · uses Codex</button>}
        {stable&&<button disabled={busy||!brief.trim()} onClick={()=>run('render',{brief,stable,recipes:[{source:'stable',name:'Local effect',prompt:brief}]})}>Generate locally · no Codex</button>}
@@ -95,7 +99,15 @@ export default function SoundStudio({project}:{project:string}){
          {!!retained.length?<button className="primary" disabled={busy} onClick={()=>run('approve',{batch:batch.id,selected:retained,feedback})}>Approve and export {retained.length} WAV{retained.length===1?'':'s'}</button>:
          artist&&<button disabled={busy||!feedback.trim()} onClick={()=>run('render',{batch:batch.id,designer:true,stable,brief:feedback,redo:true})}>Ask {artist} to redo all · uses Codex</button>}
        </>:<>
-         <strong>Approved · ready for handoff</strong><small>{batch.folder}</small>
+         <strong>Approved · {linked?'Linked to Manager':'Ready for handoff'}</strong>
+         {!linked&&<label className="column">When should these play? (optional)<input value={usage} onChange={e=>describe(e.target.value)} placeholder="For example, when a creature spots the player"/></label>}
+         <button disabled={busy} onClick={async()=>{
+           wait(true);fail('');stop()
+           try{await inspect(linked??await action('soundPlan',{project,batch:batch.id,usage:usage.trim()}))}
+           catch(e){fail(String(e))}finally{wait(false)}
+         }}>{linked?'Open implementation plan':'Draft Unity integration plan'}</button>
+         <small>{linked?'Manager tracks this batch.':'Rowan uses Codex to draft a plan.'} Pinewater adds approved WAVs with the code after plan approval.</small>
+         <details><summary>Private export folder</summary>{batch.folder}</details>
          {rejected&&artist&&<>
            <small>{batch.feedback}</small>
            <textarea aria-label="Changes for flagged clips" value={feedback} placeholder="Changes for flagged clips" maxLength={1000} onChange={e=>note(e.target.value)}/>
