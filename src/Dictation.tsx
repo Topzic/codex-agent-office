@@ -1,6 +1,6 @@
 import {localSpeech} from './localSpeech'
 import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {ArrowUp,Mic,Square} from 'lucide-react'
+import {ArrowUp,Mic,Square,AudioLines} from 'lucide-react'
 import './dictation.css'
 
 type Recognition={
@@ -28,13 +28,19 @@ type Props={
   draft:string
   write:Dispatch<SetStateAction<string>>
   submit:()=>void
+  talk?:()=>void
+  startListening?:boolean
+  chat?:boolean
+  recording?:(active:boolean)=>void
+  direct?:(text:string)=>void
 }
 
-export default function Dictation({current,sending,draft,write,submit}:Props){
+export default function Dictation({current,sending,draft,write,submit,chat,recording,direct,talk,startListening}:Props){
   const input=useRef<HTMLInputElement>(null)
   const active=useRef<Pick<Recognition,'stop'|'abort'>|null>(null)
   const [status,setStatus]=useState('')
   const [listening,listen]=useState(false)
+  useEffect(()=>{recording?.(listening);return ()=>recording?.(false)},[listening,recording])
   useEffect(()=>{
     const cancel=()=>{
       const session=active.current
@@ -52,6 +58,16 @@ export default function Dictation({current,sending,draft,write,submit}:Props){
     const timer=setTimeout(()=>setStatus(''),6000)
     return ()=>clearTimeout(timer)
   },[listening,status])
+  const initialMic=useRef(!!(chat&&startListening))
+  useEffect(()=>{
+    if(!initialMic.current)return
+    // A direct click opens this form. Defer until React's mount replay has finished.
+    const timer=setTimeout(()=>{
+      initialMic.current=false
+      if(!document.hidden&&!sending&&!active.current)toggle()
+    },0)
+    return ()=>clearTimeout(timer)
+  },[])
   function toggle(){
     const win=window as SpeechWindow
     const Speech=win.SpeechRecognition??win.webkitSpeechRecognition
@@ -72,6 +88,7 @@ export default function Dictation({current,sending,draft,write,submit}:Props){
           if(active.current!==session)return
           active.current=null
           listen(false)
+          if(text&&direct){setStatus('');direct(text);return}
           if(text)write(prev=>[prev.trimEnd(),text].filter(Boolean).join(' '))
           setStatus(error||(text?'Review before sending.':'Could not understand audio. Try a clearer phrase.'))
         })
@@ -120,11 +137,14 @@ export default function Dictation({current,sending,draft,write,submit}:Props){
     }
   }
   return <form className="dictation" onSubmit={e=>{e.preventDefault();if(!sending&&!active.current)submit()}}>
-    <input ref={input} aria-label="Director request" placeholder={current?'Ask your manager anything…':'Add a project to start planning…'} value={draft} onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}/>
+    <input ref={input} aria-label={chat?'Question for Rowan':'Director request'} disabled={chat&&(sending||listening)} placeholder={chat?'Ask Rowan…':current?'Ask your manager anything…':'Add a project to start planning…'} value={draft} onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}/>
+    {current&&talk&&<button className="dictate speak-rowan" type="button" aria-label="Speak to Rowan" title="Speak to Rowan without starting a plan" disabled={listening||sending} onClick={talk}>
+      <AudioLines size={21}/>
+    </button>}
     {current&&<button className="dictate" type="button" aria-label={listening?'Stop dictation':'Dictate request'} aria-pressed={listening} disabled={sending} title={listening?'Stop dictation':document.querySelector('meta[name=local-speech]')?'Transcribe on your Pinewater PC after stopping.':'Dictate with your browser. Audio may be processed by its speech service.'} onClick={toggle}>
       {listening?<Square fill="currentColor" size={16}/>:<Mic size={20}/>}
     </button>}
-    <button disabled={sending||listening} aria-label={current?'Draft plan':'Add project'} title="Draft a plan"><ArrowUp/></button>
+    <button disabled={sending||listening} aria-label={chat?'Ask Rowan':current?'Draft plan':'Add project'} title={chat?'Ask Rowan':'Draft a plan'}><ArrowUp/></button>
     {status&&<span className="dictation-note" role="status">{status}</span>}
   </form>
 }

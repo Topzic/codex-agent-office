@@ -1,4 +1,7 @@
-import {transcribe,localSpeechAvailable} from './speech.ts'
+import {connection} from './connection.ts'
+import {conversation} from './conversation.ts'
+import {kokoroStatus,installKokoro,speak,voices} from './kokoro.ts'
+import {transcribe,localSpeechAvailable,whisperStatus,installWhisper} from './speech.ts'
 import {visible} from './visible.ts'
 import {unityStatus} from './unityStatus.ts'
 import {text} from './work.ts'
@@ -9,7 +12,7 @@ import {readFileSync,statSync} from 'node:fs'
 import {extname,resolve,sep} from 'node:path'
 import {Service} from './service.ts'
 
-const mime:Record<string,string>={'.js':'text/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.svg':'image/svg+xml','.html':'text/html'}
+const mime:Record<string,string>={'.mp3':'audio/mpeg','.wav':'audio/wav','.js':'text/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.woff':'font/woff','.svg':'image/svg+xml','.html':'text/html'}
 export function createOffice(dir:string,dist:string,port:number){
  const clients=new Set<ServerResponse>()
  const token=randomBytes(32).toString('hex')
@@ -20,7 +23,7 @@ export function createOffice(dir:string,dist:string,port:number){
    res.setHeader('X-Content-Type-Options','nosniff')
    res.setHeader('X-Frame-Options','DENY')
    res.setHeader('Cache-Control','no-store')
-   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+   res.setHeader('Content-Security-Policy',"default-src 'self'; media-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
    const host='127.0.0.1:'+port
    if(req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host))return send(403,'Local access only.')
    try{
@@ -38,6 +41,22 @@ export function createOffice(dir:string,dist:string,port:number){
        req.setEncoding('utf8')
        for await(const chunk of req){raw+=chunk;if(raw.length>12_000_000)throw Error('Request too large.')}
        const {op,...body}=JSON.parse(raw)
+       if(op==='voiceStatus')return send(200,{result:{...kokoroStatus(),voices,whisper:whisperStatus()}})
+       if(op==='installWhisper'){installWhisper();return send(200,{result:true})}
+       if(op==='installVoice'){
+         void installKokoro().catch(()=>{})
+         return send(200,{result:true})
+       }
+       if(op==='speak')return send(200,{result:await speak(text(body.text,500),text(body.voice,80))})
+       if(op==='connection'){
+         if(body.test===true&&service.work.jobs.size)throw Error('Wait for the current work to finish.')
+         return send(200,{result:await connection(body.test===true)})
+       }
+       if(op==='talk'){
+         const controller=new AbortController()
+         res.once('close',()=>controller.abort())
+         return send(200,{result:await conversation(service.work,body,controller)})
+       }
        if(op==='transcribe')return send(200,{result:await transcribe(body.audio)})
        if(op==='shutdown'){
          if(body.confirm!==true||service.work.jobs.size)throw Error('Confirm shutdown after all work stops.')
@@ -70,6 +89,21 @@ export function createOffice(dir:string,dist:string,port:number){
      const file=resolve(dist,path==='/'?'index.html':decodeURIComponent(path.slice(1)))
      if(!file.startsWith(resolve(dist)+sep)||!mime[extname(file)]||!statSync(file,{throwIfNoEntry:false})?.isFile())return send(404,'Missing asset')
      let content=readFileSync(file)
+     // Mobile media players probe a small range before starting playback.
+     if(extname(file)==='.mp3'){
+       res.setHeader('Accept-Ranges','bytes')
+       if(req.headers.range){
+         const range=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
+         const length=content.length
+         const start=range?.[1]?Number(range[1]):Math.max(0,length-Number(range?.[2]))
+         const end=range?.[1]&&range[2]?Math.min(Number(range[2]),length-1):length-1
+         if(!range||start>end||!Number.isSafeInteger(start)){
+           res.writeHead(416,{'Content-Range':'bytes */'+length});res.end();return
+         }
+         res.writeHead(206,{'Content-Type':'audio/mpeg','Content-Range':'bytes '+start+'-'+end+'/'+length,'Content-Length':end-start+1})
+         res.end(content.subarray(start,end+1));return
+       }
+     }
      if(extname(file)==='.html'){
        res.setHeader('Set-Cookie','studio='+token+'; Path=/; HttpOnly; SameSite=Strict')
        content=Buffer.from(content.toString().replace('<head>','<head>'+(localSpeechAvailable?'<meta name="local-speech">':'')+'<meta name="studio-token" content="'+token+'">'))

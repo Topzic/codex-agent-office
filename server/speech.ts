@@ -6,7 +6,21 @@ import {resolve} from 'node:path'
 
 const cli=resolve('runtime/whisper/Release/whisper-cli.exe')
 const model=resolve('runtime/whisper/small.en.bin')
-export const localSpeechAvailable=existsSync(cli)&&existsSync(model)
+export let localSpeechAvailable=existsSync(cli)&&existsSync(model)
+let installing=false
+let message=''
+export function whisperStatus(){return {installed:localSpeechAvailable,installing,message}}
+export function installWhisper(){
+ if(installing||localSpeechAvailable)return
+ if(process.platform!=='win32')throw Error('Local dictation requires Windows.')
+ installing=true
+ message=''
+ execFile('powershell.exe',['-NoProfile','-NonInteractive','-File',resolve('scripts/setup-speech.ps1')],{windowsHide:true,timeout:900000},error=>{
+   installing=false
+   localSpeechAvailable=!error&&existsSync(cli)&&existsSync(model)
+   if(!localSpeechAvailable)message='Installation failed. Check your connection, disk space and PowerShell script permissions.'
+ })
+}
 let running=false
 
 // Only 16 kHz mono signed PCM is accepted. Build the WAV header here so

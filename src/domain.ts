@@ -9,7 +9,7 @@ export type Task={
  plans:Plan[];log:Entry[];active:string[];tags:string[];pin:boolean;favorite:boolean;parent?:string;option?:number;writers?:string[]
  directorApproved?:boolean;summary?:string;patch?:string;commit?:string;verified?:boolean;finished?:number;image?:string
 }
-export type Snapshot={projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
+export type Snapshot={talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
 export const running=(s:Status)=>['working','planning','reviewing'].includes(s)
 export const planOf=(t:Task)=>t.plans.at(-1)
 // Prefer the quality lead and a second uninvolved peer. When only one is free,

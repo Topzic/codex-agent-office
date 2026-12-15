@@ -1,0 +1,9 @@
+.sheet .onboarding{display:flex;flex-direction:column;gap:14px;min-width:0;line-height:1.45}
+.onboarding .setup-track,.onboarding .setup-actions{display:flex;gap:8px}
+.setup-track span{height:5px;flex:1;background:#ffffff21;border-radius:4px}
+.setup-track span.filled{background:var(--gold)}
+.onboarding .setup-actions{padding-top:14px;border-top:1px solid #ffffff26}
+.setup-actions button{flex:1}
+.onboarding code{display:block;padding:12px;background:#102420;border-radius:8px;margin:10px 0;user-select:all;overflow-wrap:anywhere}
+.onboarding h2,.onboarding p{margin:0}
+.onboarding button{min-height:44px}

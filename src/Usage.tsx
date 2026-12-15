@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import type {Snapshot} from './domain'
+import type {Snapshot,Task} from './domain'
 import {groups,since,totals,turns} from './tokenStats'
 import {Portrait} from './Projects'
 import './usage.css'
@@ -14,10 +14,17 @@ export default function Usage({state}:{state:Snapshot}){
  const [days,setDays]=useState(0)
  const [tab,setTab]=useState<Tab>('employee')
  const [task,setTask]=useState('')
- const all=useMemo(()=>turns(state.tasks),[state.tasks])
+ const records=useMemo(()=>{
+   const chats:Task[]=Object.entries(state.talkUsage??{}).filter(([,log])=>log.length).map(([id,log])=>({
+     id:'chat:'+id,project:id,request:'Talk to Rowan',status:'completed',revision:1,log,created:log[0].at,updated:log.at(-1)!.at,
+     active:[],plans:[],tags:[],pin:false,favorite:false
+   }))
+   return [...state.tasks,...chats]
+ },[state])
+ const all=useMemo(()=>turns(records),[records])
  const start=since(days)
  const projects=state.projects
- const tasks=state.tasks.filter(t=>!project||t.project===project)
+ const tasks=records.filter(t=>!project||t.project===project)
  const rows=all.filter(r=>(!project||project===r.task.project)&&(!task||task===r.task.id)&&r.at>=start)
  const stats=totals(rows)
  const list=groups(rows,tab)

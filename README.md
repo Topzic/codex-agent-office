@@ -66,3 +66,14 @@ Optional speech recognition uses a locally installed Whisper runtime or the brow
 ## About this project
 
 An independent project by [Topzic](https://github.com/Topzic). See [code and artwork permissions](LICENSE.md).
+
+
+## Voice and office setup
+
+Open **Settings → Office setup** to check sign-in, choose a project, set up the team and configure voices. The optional live test consumes Codex usage. Under **Settings → Plugins**, install and enable Kokoro, adjust each person’s voice, and turn on background audio. See [sound credits](public/audio/CREDITS.md). Settings are saved on the current browser.
+
+Use **Manager → Talk to Rowan** for questions without creating work. Stop the microphone to transcribe and review the text. Sending on stop is optional with local Whisper. Tap the mic to interrupt a spoken reply. Each submitted question uses Codex. Staff announcements and local voice playback do not. The conversation clears on exit and its reported usage stays in Token usage.
+
+## Desk music and manager shortcut
+
+Tap the waveform beside the dictation mic to talk to Rowan. Stop and check the transcript before sending. In Sound & Play, tap the audio desk or either speaker to toggle the [CC0 lo-fi loop by omfgdude](https://opengameart.org/node/74097). Adjust volume in Settings > Plugins.

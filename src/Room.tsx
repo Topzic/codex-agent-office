@@ -1,3 +1,4 @@
+import {monitorSpectrum,type useDeskMusic} from './DeskMusic'
 import {addDesks} from './desks'
 import {connectRooms,joins} from './connectRooms'
 import Phaser from 'phaser'
@@ -10,6 +11,7 @@ import {useEffect,useRef,useState} from 'react'
 import {lanes,localPeriod,schedule,spaces,frame,H,W,type Panel,type View} from './view'
 
 type Link={
+  music:ReturnType<typeof useDeskMusic>
   onSpace:(space:string)=>void
   view:View
   select:(id:Panel)=>void
@@ -100,14 +102,17 @@ class Lodge extends Phaser.Scene {
     })
     this.input.on('pointerup',(p:Phaser.Input.Pointer)=>{
       const id=this.hit(p)
-      if(id&&!this.dragging)this.link.select(id)
+      if(id&&!this.dragging&&p.getDistance()<=5){
+        if(id==='deskMusic')void this.link.music.toggle()
+        else this.link.select(id)
+      }
       this.dragging=false
     })
     this.input.on('wheel',(_p:unknown,_o:unknown,_x:number,y:number)=>this.link.scale(y>0?-.1:.1))
     this.link.status('')
   }
 
-  private hit(p:Phaser.Input.Pointer):Panel|undefined {
+  private hit(p:Phaser.Input.Pointer):Panel|'deskMusic'|undefined {
     const {x:worldX,y}=this.cameras.main.getWorldPoint(p.x,p.y)
     const room=Math.floor(worldX/W),x=worldX-room*W
     const over=(sprite:Phaser.GameObjects.Image|Phaser.GameObjects.Sprite)=>
@@ -119,6 +124,7 @@ class Lodge extends Phaser.Scene {
         return name==='Rowan'?'Manager':name==='Theo'&&!this.link.view.employees?'Theo':`person:${name}`
       }
     }
+    if(room===2&&x>=354&&x<=815&&y>=322&&y<=490)return 'deskMusic'
     if(room===0){
       if(x>1585&&y>286&&y<522)return 'Archive'
       if(x>166&&x<301&&y>144&&y<304)return 'Projects'
@@ -211,6 +217,7 @@ class Lodge extends Phaser.Scene {
         if(a.person&&Math.floor(a.sprite.x/W)===this.space)names.push(a.person.name)
       })
       if(!visible)return
+      if(index===2&&this.link.music.playing)monitorSpectrum(sky,v.motion?this.link.music.spectrum():undefined)
       desks(n,actors.map(a=>a.seated))
       atmosphere(sky,index,t,n,v,this.now)
       decor(sky,index,t,v.level??0,this.now)
@@ -233,11 +240,11 @@ class Lodge extends Phaser.Scene {
   }
 }
 
-export default function Room({view,select,scale,onSpace}:{view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
+export default function Room({music,view,select,scale,onSpace}:{music:Link['music'];view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
   const parent=useRef<HTMLDivElement>(null)
   const [status,setStatus]=useState('Opening the studio…')
-  const link=useRef<Link>({view,select,scale,onSpace,status:setStatus})
-  Object.assign(link.current,{view,select,scale,onSpace})
+  const link=useRef<Link>({music,view,select,scale,onSpace,status:setStatus})
+  Object.assign(link.current,{music,view,select,scale,onSpace})
   useEffect(()=>{
     const game=new Phaser.Game({
       type:Phaser.AUTO,parent:parent.current!,scene:new Lodge(link.current),

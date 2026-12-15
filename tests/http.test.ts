@@ -191,3 +191,16 @@ test('restart rotates credentials and preserves state, restore requires confirma
   const guide=await second.command<{notes:string}>('guide',{project:a.id,name:'Rowan'})
   assert.equal(guide.notes,'Initial note')
 })
+
+test('mobile music playback supports range probes, suffixes and invalid offsets',async()=>{
+ using f=fixture()
+ writeFileSync(join(f.dist,'music.mp3'),'abcdef')
+ await using api=await listen(f)
+ const read=(range:string)=>api.get('/music.mp3',{headers:{range}})
+ const first=await read('bytes=0-1')
+ assert.equal(first.status,206)
+ assert.equal(first.headers.get('Content-Range'),'bytes 0-1/6')
+ assert.equal(await first.text(),'ab')
+ assert.equal(await (await read('bytes=-3')).text(),'def')
+ assert.equal((await read('bytes=10-')).status,416)
+})

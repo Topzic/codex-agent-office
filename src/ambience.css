@@ -1,0 +1,9 @@
+.ambience-plugin{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px;background:#203f36;border:1px solid #ffffff24;border-radius:14px}
+.sheet .ambience-plugin label{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.ambience-plugin strong{color:var(--gold)}
+.ambience-plugin input{accent-color:var(--gold)}
+.ambience-plugin select{min-width:0;max-width:62%;min-height:44px}
+.ambience-plugin [role=alert]{color:#ffc2a1}
+
+section.ambience-plugin{min-height:0;min-width:0}
+.sheet :is(.voice-plugin,.ambience-plugin) input[type=range]{min-width:0;max-width:48%}

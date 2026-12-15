@@ -18,7 +18,7 @@ export class Service {
  constructor(dir:string,emit:()=>void){this.db=new Store(dir);this.work=new Work(this.db,emit)}
  state():Snapshot{
    const db=this.db
-   return {projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
+   return {talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
     tasks:db.tasks().map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
  }
  command(op:string,b:Record<string,any>){

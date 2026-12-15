@@ -1,3 +1,9 @@
+import {useDeskMusic} from './DeskMusic'
+import {Ambience} from './Ambience'
+import Plugins from './Plugins'
+import Onboarding from './Onboarding'
+import Talk from './Talk'
+import {useVoices} from './VoicePlayer'
 import {TeamEditor} from './TeamEditor'
 import Dictation from './Dictation'
 import {playtest,reviewReady} from './blockers'
@@ -34,8 +40,9 @@ function Connected({stop}:{stop:()=>void}){
 }
 
 function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;error:string;fail:(s:string)=>void;stop:()=>void}){
- const [panel,open]=useState<Panel|null>(null)
+ const [panel,open]=useState<Panel|null>(()=>!state.projects.length&&!localStorage.getItem('office.setup.done')?'Office setup':null)
  const [draft,write]=useState('')
+ const [voiceShortcut,shortcut]=useState(false)
  const [selected,select]=useState('')
  const [query,find]=useState('')
  const [sending,send]=useState(false)
@@ -49,6 +56,13 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const roles=useMemo(()=>current?teamFor(current):rolesFor('general'),[current?.preset,JSON.stringify(current?.team)])
  const teamName=current?.team?.mode==='custom'?'Custom team':(current?.team?.mode??current?.preset)==='game'?'Game studio':'Core team'
  const tasks=state.tasks.filter(t=>t.project===state.current)
+ const player=useVoices(state.current,roles,tasks,panel==='Talk to Rowan'||panel==='Plugins'||panel==='Office setup')
+ const music=useDeskMusic(player.quiet)
+ const plugins=<Plugins action={action} roles={roles} config={player.config} save={player.save}/>
+ function close(){
+   if(panel==='Office setup')localStorage.setItem('office.setup.done','1')
+   open(null)
+ }
  const active=tasks.filter(t=>running(t.status))
  const waiting=tasks.filter(t=>['decision','implemented','draft','blocked'].includes(t.status))
  const task=tasks.find(t=>t.id===selected)
@@ -114,7 +128,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
      write('');await inspect(record)
    }catch{open('Manager')}finally{send(false)}
  }
- const compose=<Dictation key={JSON.stringify([state.current,panel,focus])} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
+ const compose=<Dictation talk={!panel?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
  const warning=error&&<button className="alert" role="alert" onClick={()=>fail('')}>{error} ×</button>
  return <div className={focus?'studio focus':'studio'}>
   <header>
@@ -129,7 +143,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    <div className="end"><button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
   </header>
   <main>
-   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
+   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
    <div className="tools lighting">
      <button title="Afternoon" aria-pressed={view.period==='afternoon'} onClick={()=>patch({period:'afternoon'})}><Sun/>Day</button>
      <button aria-pressed={view.period==='night'} onClick={()=>patch({period:'night'})}><MoonStar/>Night</button>
@@ -148,19 +162,26 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
     </div>
 
    {!panel&&warning}
+   {!panel&&player.controls}
   </main>
   <footer>
     <button className="identity" onClick={()=>navigate('Manager')}><Portrait/><span>Rowan<small>Studio manager</small></span></button>
     {compose}
     <button className="demo" onClick={()=>open('Projects')}><span>{current?.name??'Add project'}<small>{current?teamName:'Choose a folder'}</small></span></button>
   </footer>
-  <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={()=>open(null)} onClick={e=>{if(e.target===dialog.current)open(null)}}>
-   <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={()=>open(null)}><X/></button></div>
+  <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
+   <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={close}><X/></button></div>
    {warning}
+   {panel==='Plugins'&&music.controls}
+   {panel==='Plugins'&&plugins}
+   <Ambience weather={view.weather} working={active.length>0} quiet={player.quiet} settings={panel==='Plugins'}/>
+   {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={plugins}/>}
+   {panel==='Talk to Rowan'&&current&&<Talk startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
    {panel==='Manager'&&(task?<Assignment key={task.id+'-'+task.plans.length} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
       {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
       <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
+      {current&&<button onClick={()=>{shortcut(false);open('Talk to Rowan')}}>Talk to Rowan</button>}
       <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
       {[...waiting,...active,...tasks.filter(t=>['deferred','paused'].includes(t.status))].map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
       <button onClick={()=>open('Archive')}>Browse previous work</button>
@@ -183,6 +204,8 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    {employee&&<><button className="back" onClick={()=>navigate('Team')}>← Team</button><EmployeeDetails key={state.current+employee.name} role={employee} model={current?.models?.[employee.name]??''} project={state.current} tasks={tasks} action={action} inspect={inspect}/></>}
    {panel==='Token usage'&&<Usage state={state}/>}
    {panel==='Settings'&&<>
+     <button onClick={()=>open('Plugins')}>Plugins</button>
+     <button onClick={()=>open('Office setup')}>Office setup</button>
      <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
      <label>Time of day<select value={view.period} onChange={e=>patch({period:e.target.value as View['period']})}>{['auto','morning','afternoon','sunset','evening','night'].map(s=><option key={s}>{s}</option>)}</select></label>
      <label>Weather<select value={view.weather} onChange={e=>patch({weather:e.target.value as View['weather']})}>{['clear','rain','snow'].map(s=><option key={s}>{s}</option>)}</select></label>
@@ -199,6 +222,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
        if(confirm('Stop the local office for all tabs?'))action('shutdown',{confirm:true}).then(stop).catch(()=>{})
      }}>Stop local office</button>
    </>}
+   {panel&&player.controls}
    </section>
   </dialog>
  </div>

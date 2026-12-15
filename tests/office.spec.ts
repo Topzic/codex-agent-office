@@ -39,6 +39,7 @@ test('full manager and office walkthrough',async({page})=>{
    }
  })
  await page.goto('/')
+ await click('Skip setup for now')
  await expect(page.locator('canvas')).toBeVisible({timeout:15000})
  await expect(page.getByRole('status')).toHaveCount(0,{timeout:15000})
  await click('Day')
