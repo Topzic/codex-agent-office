@@ -255,6 +255,12 @@ export class Work {
    const t=this.db.task(text(b.id)),p=this.db.project(t.project)
    const plan=planOf(t)
    const allowed=(...states:string[])=>{if(!states.includes(t.status))throw Error('Action unavailable for '+t.status)}
+   if(op==='trash'){
+     if(b.revision!==t.revision||typeof b.trashed!=='boolean')throw Error('Refresh the task before changing it.')
+     if(running(t.status)||this.jobs.has(t.id))throw Error('Wait for work to finish before deleting a task.')
+     t.trashed=b.trashed
+     return this.persist(t)
+   }
    if(op==='mark'){
      if(this.jobs.has(t.id))throw Error('Wait until the active run is finished.')
      for(const k of ['pin','favorite'] as const)if(typeof b[k]==='boolean')t[k]=b[k]

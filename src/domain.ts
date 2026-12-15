@@ -5,6 +5,7 @@ export type Status='planning'|'draft'|'deferred'|'rejected'|'cancelled'|'working
 export type TokenUsage={input?:number;cached?:number;output?:number}
 export type Entry={frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
 export type Task={
+ trashed?:boolean
  id:string;project:string;request:string;status:Status;created:number;updated:number;revision:number
  plans:Plan[];log:Entry[];active:string[];tags:string[];pin:boolean;favorite:boolean;parent?:string;option?:number;writers?:string[]
  directorApproved?:boolean;summary?:string;patch?:string;commit?:string;verified?:boolean;finished?:number;image?:string

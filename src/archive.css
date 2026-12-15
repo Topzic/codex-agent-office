@@ -51,8 +51,15 @@
 .archive .ar-sheet h3 { margin: 0; font-size: 16px; font-weight: 600; white-space: pre-wrap }
 .archive .ar-sheet > small:first-child, .archive .ar-log small { color: var(--mint) }
 .archive .ar-record { grid-template-columns: minmax(0,1fr) auto; padding: 4px; align-items: start; gap: 4px }
-.archive .ar-record .ar-row { margin: 4px 2px 0 0; gap: 0 }
-.archive .ar-record button[aria-pressed] { padding: 8px }
+.archive .ar-actions { display:grid; grid-template-columns:repeat(2,40px); gap:8px; padding:6px; align-self:center }
+.archive .ar-actions button { width:40px; height:40px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:10px }
+.archive .ar-actions svg,.archive .ar-restore svg { width:18px; height:18px }
+.archive .ar-actions .ar-delete { color:#ffb8a8 }
+.archive .ar-restore { align-self:center; margin:6px }
+@container (max-width:340px) {
+ .archive .ar-record { grid-template-columns:minmax(0,1fr) }
+ .archive .ar-actions { grid-template-columns:repeat(4,40px); justify-content:space-between }
+}
 .archive .ar-open { display: grid; gap: 5px; text-align: left; justify-content: start; grid-template-columns: minmax(0,1fr); padding: 10px }
 .archive .ar-open strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px }
 .archive .ar-open small:first-child { color: var(--mint) }
@@ -71,5 +78,5 @@
 .archive img { max-width: 100%; border-radius: 8px }
 @container (max-width: 345px) {
   .archive .ar-grid { grid-template-columns: minmax(0,1fr) }
-  .archive .ar-record .ar-row { flex-direction: column }
+
 }

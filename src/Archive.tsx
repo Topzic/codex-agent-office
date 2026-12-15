@@ -3,7 +3,7 @@ import {displayStatus} from './blockers'
 import {Scene} from './Scene'
 import {Blocker} from './Blocker'
 import {useEffect, useRef, useState} from 'react'
-import {ArrowLeft, ArrowRight, Bookmark, Check, ChevronRight, Download, Filter, Pin, Printer, Star} from 'lucide-react'
+import {Trash2, FolderOpen, Undo2, ArrowLeft, ArrowRight, Bookmark, Check, ChevronRight, Download, Filter, Pin, Printer, Star} from 'lucide-react'
 import {diffLines} from 'diff'
 import {awarded, reportText, planOf, running, type Plan, type Snapshot, type Task} from './domain'
 import {rolesFor, type Role} from './roles'
@@ -144,10 +144,14 @@ function Versions({plans}:{plans:Plan[]}) {
   </details>
 }
 
-function Marks({task,action}:{task:Task;action:Props['action']}) {
-  return <div className="ar-row">
+function Marks({task,action,open}:{task:Task;action:Props['action'];open?:()=>void}) {
+  return <div className={open?'ar-actions':'ar-row'}>
+    {open&&<button title="Open task" aria-label="Open task" onClick={open}><FolderOpen/></button>}
     <button disabled={running(task.status)} aria-label="Pin" title="Pin" aria-pressed={task.pin} onClick={()=>void action('mark',{id:task.id,pin:!task.pin}).catch(()=>{})}><Pin/></button>
     <button disabled={running(task.status)} aria-label="Favourite" title="Favourite" aria-pressed={task.favorite} onClick={()=>void action('mark',{id:task.id,favorite:!task.favorite}).catch(()=>{})}><Star/></button>
+    {open&&<button className="ar-delete" disabled={running(task.status)} title={running(task.status)?'Wait for work to finish':'Delete task'} aria-label="Delete task" onClick={()=>{
+      if(confirm('Move this task to Trash? You can restore it later. Project files and usage history stay unchanged.'))void action('trash',{id:task.id,revision:task.revision,trashed:true}).catch(()=>{})
+    }}><Trash2/></button>}
   </div>
 }
 
@@ -227,6 +231,7 @@ const presets = {game:rolesFor('game'),general:rolesFor('general')}
 
 export default function Archive({state,action,inspect}:Props) {
   const initial = {project:state.current, category:categories[0], query:'', employee:'',department:'',role:'',tag:'',status:'',from:'',to:'',favorite:false,pin:false}
+  const [trash,setTrash]=useState(false)
   const [filter,setFilter] = useState(initial)
   const [selected,select] = useState('')
   const [period,report] = useState<Period>()
@@ -244,6 +249,7 @@ export default function Archive({state,action,inspect}:Props) {
   const people = state.projects.filter(p=>!filter.project||p.id===filter.project).flatMap(p=>[...presets[p.preset],...p.team?.custom??[]])
   const tags = unique(scoped.flatMap(t=>t.tags)).sort()
   const rows = scoped.filter(t=>{
+    if(Boolean(t.trashed)!==trash)return false
     if(search&&!result?.ids?.has(t.id))return false
     if((filter.favorite&&!t.favorite)||(filter.pin&&!t.pin))return false
     if((filter.status&&displayStatus(t)!==filter.status)||!matchesCategory(t,filter.category))return false
@@ -294,6 +300,7 @@ export default function Archive({state,action,inspect}:Props) {
       </details>
       <div className="ar-bar">
         <small aria-live="polite">{waiting?'Searching…':failed?'Search unavailable':rows.length+(rows.length===1?' record':' records')}</small>
+        <button aria-pressed={trash} onClick={()=>{setTrash(!trash);report(undefined)}}>{trash?'Back to tasks':'Trash ('+scoped.filter(t=>t.trashed).length+')'}</button>
         {active && <button onClick={reset}>Reset filters</button>}
       </div>
       {state.tasks.length>0 && !waiting && !failed && <>
@@ -313,7 +320,7 @@ export default function Archive({state,action,inspect}:Props) {
           <strong>{t.request}</strong>
           <small>{format(activity(t))} · {t.plans.length} {t.plans.length===1?'plan':'plans'}{t.tags.length?' · '+t.tags.join(', '):''}</small>
         </button>
-        <Marks action={action} task={t}/>
+        {trash?<button className="ar-restore" onClick={()=>void action('trash',{id:t.id,revision:t.revision,trashed:false}).catch(()=>{})}><Undo2/> Restore</button>:<Marks action={action} task={t} open={()=>select(t.id)}/>}
       </div>)}
     </>}
   </div>

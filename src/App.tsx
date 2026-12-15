@@ -102,7 +102,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    open(null)
  }
  const active=tasks.filter(t=>running(t.status))
- const waiting=tasks.filter(t=>['decision','implemented','draft','blocked'].includes(t.status))
+ const waiting=tasks.filter(t=>!t.trashed&&['decision','implemented','draft','blocked'].includes(t.status))
  const task=tasks.find(t=>t.id===selected)
  const employee=roles.find(r=>'person:'+r.name===panel)
  const level=view.progress?levelOf(tasks):0
@@ -223,7 +223,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
       <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
       {current&&<button onClick={()=>{shortcut(false);open('Talk to Rowan')}}>Talk to Rowan</button>}
       <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
-      {[...waiting,...active,...tasks.filter(t=>['deferred','paused'].includes(t.status))].map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
+      {[...waiting,...active,...tasks.filter(t=>!t.trashed&&['deferred','paused'].includes(t.status))].map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
       <button onClick={()=>open('Tasks')}>Browse previous work</button>
    </>)}
    {panel==='Projects'&&<Projects state={state} action={action} done={()=>{select('');open('Manager')}}/>}
