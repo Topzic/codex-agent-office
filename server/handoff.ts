@@ -3,6 +3,7 @@ import type {Baseline,Receipt} from './changes.ts'
 export function writerBrief(baseline:Baseline){
  const files=baseline.files.map(f=>({path:f.path,newFile:f.content===null}))
  return [
+   'The blocked flag describes whether you can propose safe edits within the approved scope. Return blocked false with the proposed edits when ready. Pinewater applies them and performs Editor checks afterward. Put unavailable verification, pending tests and playtesting in the report. Never claim a pass without evidence. If safety depends on missing information, or scope or permissions must change, return blocked true with no edits and specify the decision needed.',
    'Read the relevant sections of approved files on disk. Never write directly. Return one edit per changed path.',
    'Existing files: {"path":"relative/path","changes":[{"before":"exact unique text","after":"replacement"}]}. Include just enough context for a unique match. All changes match the original independently and must not overlap. Anchor insertions with existing text. No ellipses.',
    'Only for a new file or an empty file use {"path":"relative/path","content":"new file contents"}. No full copies of existing files.',

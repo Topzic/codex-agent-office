@@ -1,6 +1,6 @@
 import {homedir} from 'node:os'
 import {readFileSync} from 'node:fs'
-import {gatewayConfig} from './unityStatus.ts'
+import {gatewayConfig,unityStatus} from './unityStatus.ts'
 import {writeFileSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -37,7 +37,25 @@ export function unityOptions(root:string){
  }catch{return []}
 }
 
-export const codex:Run=(root,prompt,signal,report,web=false,image,model)=>{
+export async function editorContext(root:string,report:Report,probe=unityStatus){
+ try{
+   const {playing,compiling,updating}=await probe(root)
+   const message='Unity project confirmed · '+(playing?'Play Mode':'Edit Mode')+(compiling?' · compiling':'')+(updating?' · updating':'')
+   report(message)
+   return 'Pinewater already checked Unity GetProjectRoot and GetState through the selected project gateway for this turn. '+message+'. Use that evidence directly. No further project or status call is needed. This is connection evidence only.'
+ }catch{
+   report('Unity status unavailable · Editor checks pending')
+   return 'Unity status unavailable. Defer Editor checks to Pinewater. Report missing verification separately.'
+ }
+}
+
+export const codex:Run=async (root,prompt,signal,report,web=false,image,model)=>{
+ const unity=unityOptions(root)
+ if(unity.length){
+   const state=await editorContext(root,report)
+   signal.throwIfAborted()
+   prompt=prompt.replace('Office workers are read-only and must request a separate Editor handoff.', 'Pinewater handles Editor verification after applying validated changes.')+'\n'+state+' Workers can read project state and console only. Never request interactive permission. If a tool is unavailable stop that Editor check and list it as unverified. Continue safe in-scope file analysis and edit proposals.'
+ }
  const frame=image?join(tmpdir(),randomUUID()+(image.startsWith('data:image/png;')?'.png':'.jpg')):undefined
  if(frame&&image)writeFileSync(frame,Buffer.from(image.split(',')[1],'base64'),{flag:'wx',mode:0o600})
  return new Promise<string>((resolve,reject)=>{
@@ -47,9 +65,7 @@ export const codex:Run=(root,prompt,signal,report,web=false,image,model)=>{
   for(const key in env)if(/^(PINEWATER_|NODE_OPTIONS|OPENAI_API_KEY|CODEX_API_KEY|CODEX_(?!HOME$))/i.test(key))delete env[key]
   const args=['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','-c','tool_output_token_limit=3000','-c','windows.sandbox=elevated','-c','web_search='+(web?'live':'disabled'),'--sandbox','read-only','--json','-']
   if(model)args.splice(-1,0,'--model',model)
-  const unity=unityOptions(root)
   args.splice(-1,0,...unity)
-  if(unity.length)prompt=prompt.replace('Office workers are read-only and must request a separate Editor handoff.', 'All staff can use the read-only Unity gateway for project, state and console checks. Request a handoff only for unsupported Editor actions.')
   if(frame)args.splice(-1,0,'--image',frame)
   const child=spawn(process.execPath,[cli,...args],{cwd:root,env,windowsHide:true,stdio:'pipe'})
   let result='',buffer='',err='',failure=''

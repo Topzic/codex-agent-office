@@ -4,8 +4,8 @@ import {unityStatus} from './unityStatus.ts'
 // No forwarding arbitrary tool names, paths or arguments from worker prompts.
 const root=process.argv[2]
 const tools=[
- {name:'Unity_ManageEditor',description:'Confirm project root and inspect Editor state.',inputSchema:{type:'object',properties:{Action:{type:'string',enum:['GetProjectRoot','GetState']}},required:['Action'],additionalProperties:false}},
- {name:'Unity_GetConsoleLogs',description:'Recent Unity errors and warnings for this project.',inputSchema:{type:'object',properties:{},additionalProperties:false}}
+ {name:'Unity_ManageEditor',annotations:{readOnlyHint:true,destructiveHint:false},description:'Confirm project root and inspect Editor state.',inputSchema:{type:'object',properties:{Action:{type:'string',enum:['GetProjectRoot','GetState']}},required:['Action'],additionalProperties:false}},
+ {name:'Unity_GetConsoleLogs',annotations:{readOnlyHint:true,destructiveHint:false},description:'Recent Unity errors and warnings for this project.',inputSchema:{type:'object',properties:{},additionalProperties:false}}
 ]
 for await(const line of createInterface({input:process.stdin})){
  let id

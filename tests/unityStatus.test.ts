@@ -68,3 +68,21 @@ test('Scene capture uses only a compatible camera and rejects busy editors and t
  await assert.rejects(fixture([tool,camera],root,result({...state,IsUpdating:true}),image).check(),/Wait/)
  await assert.rejects(fixture([tool,camera],root,result(state),result({})).check(),/supported/)
 })
+import {editorContext} from '../server/codex.ts'
+import {writerBrief} from '../server/handoff.ts'
+test('workers receive scoped editor evidence separately from implementation permission',async()=>{
+ const log:string[]=[]
+ const state=await editorContext(root,s=>log.push(s),async path=>{
+   assert.equal(path,root)
+   return {playing:false,compiling:false,updating:true}
+ })
+ assert.match(state,/Edit Mode · updating/)
+ assert.match(state,/connection evidence only/)
+ const pending=await editorContext(root,s=>log.push(s),async()=>{throw Error('wrong project')})
+ assert.doesNotMatch(pending,/confirmed/)
+ assert.match(pending,/missing verification separately/)
+ assert.equal(log.length,2)
+ const brief=writerBrief({root,files:[],git:null})
+ assert.match(brief,/Editor checks afterward/)
+ assert.match(brief,/blocked true with no edits/)
+})
