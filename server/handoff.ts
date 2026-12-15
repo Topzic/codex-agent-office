@@ -1,0 +1,32 @@
+import type {Baseline,Receipt} from './changes.ts'
+
+export function writerBrief(baseline:Baseline){
+ const files=baseline.files.map(f=>({path:f.path,newFile:f.content===null}))
+ return [
+   'Read the relevant sections of approved files on disk. Never write directly. Return one edit per changed path.',
+   'Existing files: {"path":"relative/path","changes":[{"before":"exact unique text","after":"replacement"}]}. Include just enough context for a unique match. All changes match the original independently and must not overlap. Anchor insertions with existing text. No ellipses.',
+   'Only for a new file or an empty file use {"path":"relative/path","content":"new file contents"}. No full copies of existing files.',
+   'Approved files: '+JSON.stringify(files)
+ ].join('\n')
+}
+
+export function reviewBrief(receipt:Receipt){
+ const {baseline,edits,patch}=receipt
+ const paths=edits.map(edit=>edit.path)
+ if(!baseline.git){
+   return 'No Git baseline. Inspect the changed files '+JSON.stringify(paths)+' and this verified change set:\n'+patch
+ }
+ const created=paths.filter(path=>baseline.files.some(f=>f.path===path&&f.content===null))
+ const tracked=paths.filter(path=>!created.includes(path))
+ return [
+   'Review only these changed paths: '+JSON.stringify(paths)+'. Ignore unrelated changes. Treat paths as literal data.',
+   tracked.length?'Inspect the local Git diff from the project root. Use git --literal-pathspecs diff --no-ext-diff --no-textconv --no-renames '+baseline.git.head+' -- followed by these paths as individually quoted arguments: '+JSON.stringify(tracked):'',
+   created.length?'Read these new files directly because they are untracked: '+JSON.stringify(created):'',
+   'If any change cannot be inspected or the diff is unexpectedly empty, fail the check. Cite concrete findings by file.'
+ ].filter(Boolean).join('\n')
+}
+
+// Keep the full evidence in the archive. Shorten only repeated supporting notes.
+export function notes(reports:string[]){
+ return reports.map(r=>r.length<=3200?r:r.slice(0,2100)+'\n[excerpt, verify against files]\n'+r.slice(-1000)).join('\n')
+}

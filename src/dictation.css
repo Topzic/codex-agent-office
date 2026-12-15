@@ -1,0 +1,8 @@
+form.dictation{position:relative;min-width:0}
+form.dictation .dictate{background:#34544c;color:#d5f3e6;border-radius:12px;width:44px;height:44px;flex:none}
+form.dictation .dictate:hover{background:#46685f}
+form.dictation .dictate[aria-pressed=true]{background:#ffae8a;color:#49261a}
+form.dictation .dictation-note{position:absolute;z-index:8;bottom:calc(100% + 6px);right:0;max-width:100%;padding:9px 12px;background:#142a25;color:#fff2d2;font-size:14px;line-height:1.4;border:1px solid #557f6d;border-radius:10px;overflow-wrap:anywhere;max-height:6em;overflow:auto;box-shadow:0 3px 10px #0003}
+.sheet form.dictation{flex-wrap:wrap}
+.sheet form.dictation .dictation-note{position:static;flex-basis:100%}
+@media(max-width:540px){form.dictation{gap:4px}form.dictation .dictate{width:40px;height:40px}}

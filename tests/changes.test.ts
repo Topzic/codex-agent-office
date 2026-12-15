@@ -1,0 +1,179 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {existsSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,previewCommit} from '../server/changes.ts'
+
+function fixture(repo=false){
+  const root=realpathSync.native(mkdtempSync(join(tmpdir(),'office-test-')))
+  const git=(...args:string[])=>execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true})
+  if(repo)git('init','--quiet','-b','main')
+  const write=(name:string,text:string)=>writeFileSync(join(root,name),text)
+  const read=(name:string)=>readFileSync(join(root,name),'utf8')
+  return {root,write,read,git}
+}
+
+test('file broker binds scope, original text, full review and project',()=>{
+  const {root,write,read}=fixture()
+  write('main.txt','\ufeffHello\r\n')
+  const plan=capture(root,['main.txt','new/page.md'])
+  assert.equal(plan.git,null)
+  const change={path:'main.txt',content:'World\n'}
+  assert.throws(()=>applyChanges(root,plan,[change,{path:'extra.txt',content:'no'}]),/Scope/)
+  assert.equal(read('main.txt'),'\ufeffHello\r\n')
+  assert.throws(()=>applyChanges(root,plan,[{path:'main.txt',content:'\t\n'}]),/Empty/)
+  assert.throws(()=>applyChanges(fixture().root,plan,[change]),/Project/)
+  assert.throws(()=>applyChanges(root,plan,[change,change]),/Duplicate/)
+  const receipt=applyChanges(root,JSON.parse(JSON.stringify(plan)),[change,{path:'new/page.md',content:'New file\n'}])
+  assert.equal(read('main.txt'),'\ufeffWorld\r\n')
+  assert.equal(read('new/page.md'),'New file\n')
+  const patch=diff(root,JSON.parse(JSON.stringify(receipt)))
+  assert.match(patch,/Hello/)
+  assert.match(patch,/World/)
+  assert.match(patch,/--- \/dev\/null/)
+  assert.match(patch,/\+New file/)
+  assert.throws(()=>diff(root,{...receipt,patch:'changed'}),/no longer match/)
+  assert.throws(()=>commitReviewed(root,receipt,'not in Git'),/not in Git/)
+  write('main.txt','personal edits')
+  assert.throws(()=>diff(root,receipt),/outside/)
+})
+
+test('rejects secret, aliased, nontext and ambiguous paths',()=>{
+  const {root,write}=fixture()
+  for(const path of ['','../x','a/./x','C:\\test','/absolute','\\\\share\\x','dir/.git/index',
+    'env/.env.secret','foo\\..\\x','.GiT/config','a:b','file.','api/*','con.txt','.ssh/key','id_rsa','index\0']){
+    assert.throws(()=>capture(root,[path]))
+  }
+  assert.throws(()=>capture(root,['one','ONE']),/Duplicate/)
+  assert.throws(()=>capture(root,['one','one/a']),/overlapping/)
+  assert.throws(()=>capture(root,['One/a','one/b']),/Aliased/)
+  write('exact','\x00')
+  assert.throws(()=>capture(root,['exact']),/UTF-8/)
+  assert.throws(()=>capture(root,['EXACT']),/aliased/)
+})
+
+test('rejects hardlinks and a directory changed to a link after approval',t=>{
+  const {root,write}=fixture()
+  write('text','private')
+  try{linkSync(join(root,'text'),join(root,'shadow'))}
+  catch(error){
+    if((error as NodeJS.ErrnoException).code==='EPERM')return t.skip('Test host cannot create hard links')
+    throw error
+  }
+  assert.throws(()=>capture(root,['text']),/regular/)
+  const elsewhere=fixture()
+  const plan=capture(root,['sub/file'])
+  symlinkSync(elsewhere.root,join(root,'sub'),'junction')
+  assert.throws(()=>applyChanges(root,plan,[{path:'sub/file',content:'no'}]),/Linked/)
+  assert.equal(existsSync(join(elsewhere.root,'file')),false)
+})
+
+test('stale file and Git state abort before writing',()=>{
+  const {root,write,git}=fixture(true)
+  write('personal.txt','personal')
+  write('.gitignore','generated/\n')
+  mkdirSync(join(root,'generated'))
+  write('generated/one.txt','ignored')
+  assert.throws(()=>capture(root,['personal.txt']),/pending/)
+  assert.throws(()=>capture(root,['generated/one.txt']),/ignored/)
+  assert.throws(()=>capture(root,['generated/future.txt']),/ignored/)
+  git('add','personal.txt')
+  assert.throws(()=>capture(root,['personal.txt']),/pending/)
+  const before=capture(root,['first.txt','second.txt'])
+  write('second.txt','mine')
+  const edit={path:'first.txt',content:'hello'}
+  assert.throws(()=>applyChanges(root,before,[edit]),/pending|outside/)
+  assert.equal(existsSync(join(root,'first.txt')),false)
+  const approved=capture(root,['first.txt'])
+  git('symbolic-ref','HEAD','refs/heads/other')
+  assert.throws(()=>applyChanges(root,approved,[edit]),/Repository/)
+  assert.equal(existsSync(join(root,'first.txt')),false)
+})
+
+test('dry-run stages only approved paths and keeps an unrelated staged file intact',()=>{
+  const {root,git,write,read}=fixture(true)
+  write('other.md','staged')
+  git('add','other.md')
+  write('other.md','staged plus unstaged')
+  const original=readFileSync(join(root,'.git','index'))
+  const file='sub/test [1].md'
+  const receipt=applyChanges(root,capture(root,[file]),[{path:file,content:'new file\n'}])
+  const dryRun=previewCommit(root,receipt)
+  assert.match(dryRun,/A\s+.*test \[1\]/)
+  assert.doesNotMatch(dryRun,/A\s+.*other\.md/)
+  assert.equal(read('other.md'),'staged plus unstaged')
+  assert.deepEqual(readFileSync(join(root,'.git','index')),original)
+  assert.equal(git('rev-list','--all','--count').trim(),'0')
+  assert.equal(existsSync(join(root,'.git','index.lock')),false)
+  git('add','--',file)
+  assert.throws(()=>diff(root,receipt),/staged scope/)
+})
+
+test('dry-run works on an unborn Git branch without creating an index',()=>{
+  const {root,git}=fixture(true)
+  const edit={path:'hello.md',content:'hello\n'}
+  const receipt=applyChanges(root,capture(root,[edit.path]),[edit])
+  assert.match(previewCommit(root,receipt),/A\s+hello\.md/)
+  assert.equal(existsSync(join(root,'.git','index')),false)
+  assert.equal(git('rev-list','--all','--count').trim(),'0')
+})
+
+test('revisions preserve the first before-image across rounds and reject stale contents',()=>{
+  const {root,read,write}=fixture()
+  const file='design.txt'
+  write(file,'original\n')
+  const first=applyChanges(root,capture(root,[file]),[{path:file,content:'draft\n'}])
+  assert.throws(()=>captureRevision(root,{...first,patch:'forged'},[file]),/no longer match/)
+  assert.throws(()=>captureRevision(root,first,['other.txt']),/must include/)
+  const again=captureRevision(root,first,[file,'new.txt'])
+  assert.equal(again.files[0].content,'draft\n')
+  assert.throws(()=>applyRevision(root,first,again,[{path:'outside',content:'no'}]),/Scope/)
+  assert.throws(()=>applyRevision(root,first,again,[{path:file,content:'draft\n'}]),/No new edits/)
+  const second=applyRevision(root,first,again,[{path:file,content:'updated\n'}])
+  const final=applyRevision(root,second,captureRevision(root,second,[file]),[{path:file,content:'final\n'}])
+  assert.equal(final.baseline.files[0].content,'original\n')
+  assert.match(diff(root,final),/-original\n\+final/)
+  assert.doesNotMatch(final.patch,/draft|updated/)
+  assert.equal(read(file),'final\n')
+  const next=captureRevision(root,final,[file,'new.txt'])
+  write(file,'human work')
+  assert.throws(()=>applyRevision(root,final,next,[{path:'new.txt',content:'unrelated'}]),/outside/)
+  assert.throws(()=>captureRevision(root,final,[file]),/outside/)
+  assert.ok(!existsSync(join(root,'new.txt')))
+  assert.equal(read(file),'human work')
+})
+
+test('revision accepts only unchanged owned dirty edits and clean extensions, stages cumulative diff in dry run',()=>{
+  const {root,read,write,git}=fixture(true)
+  write('personal.txt','untracked\n')
+  const first=applyChanges(root,capture(root,['one.txt','kept.txt']),[
+    {path:'one.txt',content:'draft\n'},{path:'kept.txt',content:'keep\n'}
+  ])
+  const stamp=statSync(join(root,'kept.txt'),{bigint:true})
+  const scope=['kept.txt','extra.txt','one.txt']
+  assert.throws(()=>capture(root,scope),/pending/)
+  assert.throws(()=>captureRevision(root,first,[...scope,'personal.txt']),/pending/)
+  const current=captureRevision(root,first,scope)
+  const changed=[{path:'one.txt',content:'updated\n'},{path:'extra.txt',content:'new\n'}]
+  const receipt=applyRevision(root,first,current,changed)
+  const after=statSync(join(root,'kept.txt'),{bigint:true})
+  assert.equal(after.ino,stamp.ino)
+  assert.equal(after.mtimeNs,stamp.mtimeNs)
+  assert.equal(read('one.txt'),'updated\n')
+  assert.equal(read('personal.txt'),'untracked\n')
+  const patch=diff(root,receipt)
+  for(const text of ['+updated','+new','+keep'])assert.ok(patch.includes(text))
+  assert.doesNotMatch(patch,/draft|personal/)
+  const staged=previewCommit(root,receipt)
+  for(const path of scope)assert.ok(staged.includes('A  '+path))
+  assert.doesNotMatch(staged,/A  personal/)
+  assert.equal(git('rev-list','--all','--count').trim(),'0')
+  const more=captureRevision(root,receipt,[...scope,'planned.txt'])
+  write('planned.txt','human created')
+  assert.throws(()=>applyRevision(root,receipt,more,[{path:'one.txt',content:'no'}]),/pending|outside/)
+  assert.equal(read('one.txt'),'updated\n')
+  git('add','kept.txt')
+  assert.throws(()=>captureRevision(root,receipt,scope),/staged scope/)
+})

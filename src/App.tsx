@@ -1,0 +1,205 @@
+import {TeamEditor} from './TeamEditor'
+import Dictation from './Dictation'
+import {playtest,reviewReady} from './blockers'
+import Usage from './Usage'
+import {ChartColumn,ChevronLeft,ChevronRight} from 'lucide-react'
+import {useState,useEffect,useRef,useMemo,lazy,Suspense} from 'react'
+import {Archive as ArchiveIcon,Expand,Focus,FolderKanban,House,MessageCircle,Minus,MoonStar,Pause,Play,Plus,Settings2,Sun,Trophy,Users,X} from 'lucide-react'
+import '@fontsource/dm-sans/latin-400.css'
+import '@fontsource/dm-sans/latin-600.css'
+import '@fontsource/dm-sans/latin-700.css'
+import '@fontsource/pixelify-sans/latin-600.css'
+import './style.css'
+import './office.css'
+import {spaces,type Panel,type View} from './view'
+import {type Task,type Snapshot,running,planOf} from './domain'
+import {rolesFor,teamFor} from './roles'
+import {useOffice,type Action} from './client'
+import Assignment,{RecordButton} from './Manager'
+import {EmployeeDetails,Portrait,Projects} from './Projects'
+import Archive from './Archive'
+import Progress,{levelOf} from './Progress'
+
+const Room=lazy(()=>import('./Room'))
+const menu=[['Office',House],['Manager',MessageCircle],['Projects',FolderKanban],['Archive',ArchiveIcon],['Team',Users]] as const
+const defaults:View & {progress:boolean}={night:false,period:'auto',weather:'clear',performance:false,space:'Studio',labels:true,zoom:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,strength:1,working:false,progress:true}
+export default function App(){
+ const [stopped,stop]=useState(false)
+ return stopped?<div role="status">Studio Office stopped. Double-click Start Office.bat to reopen.</div>:<Connected stop={()=>stop(true)}/>
+}
+function Connected({stop}:{stop:()=>void}){
+ const office=useOffice()
+ if(!office.state)return <div role="status">{office.error||'Connecting to Pinewater…'}</div>
+ return <Dashboard {...office} state={office.state} stop={stop}/>
+}
+
+function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;error:string;fail:(s:string)=>void;stop:()=>void}){
+ const [panel,open]=useState<Panel|null>(null)
+ const [draft,write]=useState('')
+ const [selected,select]=useState('')
+ const [query,find]=useState('')
+ const [sending,send]=useState(false)
+ const [view,set]=useState({...defaults,...state.settings})
+ const [feedback,notify]=useState('')
+ const [backup,choose]=useState('')
+ const [now,tick]=useState(Date.now())
+ const dialog=useRef<HTMLDialogElement>(null)
+ const [focus,focusMode]=useState(false)
+ const current=state.projects.find(p=>p.id===state.current)
+ const roles=useMemo(()=>current?teamFor(current):rolesFor('general'),[current?.preset,JSON.stringify(current?.team)])
+ const teamName=current?.team?.mode==='custom'?'Custom team':(current?.team?.mode??current?.preset)==='game'?'Game studio':'Core team'
+ const tasks=state.tasks.filter(t=>t.project===state.current)
+ const active=tasks.filter(t=>running(t.status))
+ const waiting=tasks.filter(t=>['decision','implemented','draft','blocked'].includes(t.status))
+ const task=tasks.find(t=>t.id===selected)
+ const employee=roles.find(r=>'person:'+r.name===panel)
+ const level=view.progress?levelOf(tasks):0
+ const employees=roles.map(r=>{
+   const job=active.find(t=>t.active.includes(r.name))
+   const latest=tasks.find(t=>t.status==='blocked'&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
+   const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
+   const status=job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
+   return {...r,state:status}
+ })
+ useEffect(()=>{
+   const id=setInterval(()=>tick(Date.now()),2000)
+   return ()=>clearInterval(id)
+ },[])
+ useEffect(()=>{
+   if(view===undefined)return
+   const id=setTimeout(()=>action('settings',{value:view}).catch(()=>{}),400)
+   return ()=>clearTimeout(id)
+ },[view,action])
+ useEffect(()=>{
+   if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}
+   else dialog.current?.close()
+   fail('')
+ },[panel,selected])
+ const roomIndex=Math.max(0,spaces.indexOf(view.space??''))
+ function moveRoom(step:number){
+   set(old=>{
+     const space=spaces[Math.max(0,spaces.indexOf(old.space??''))+step]
+     return space?{...old,space}:old
+   })
+ }
+ useEffect(()=>{
+   function escape(e:KeyboardEvent){
+     if(panel||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+     if(e.key==='Escape')focusMode(false)
+     if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+     if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return
+     e.preventDefault()
+     if(!e.repeat)moveRoom(e.key==='ArrowLeft'?-1:1)
+   }
+   window.addEventListener('keydown',escape)
+   return ()=>window.removeEventListener('keydown',escape)
+ },[panel])
+ const patch=(props:Partial<typeof view>)=>set(old=>({...old,...props}))
+ const zoom=(step:number)=>set(old=>({...old,zoom:Math.min(2,Math.max(1,Math.round((old.zoom+step)*10)/10))}))
+ function navigate(name:Panel|null){
+   if(name==='Manager')select('')
+   if(name==='Team')find('')
+   open(name)
+ }
+ async function inspect(t:Task){
+   if(state.current!==t.project)await action('switch',{id:t.project})
+   select(t.id);open('Manager')
+ }
+ async function submit(){
+   if(!current){open('Projects');return}
+   if(!draft.trim()){navigate('Manager');return}
+   send(true)
+   try{
+     const record=await action('request',{project:current.id,request:draft})
+     write('');await inspect(record)
+   }catch{open('Manager')}finally{send(false)}
+ }
+ const compose=<Dictation key={JSON.stringify([state.current,panel,focus])} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
+ const warning=error&&<button className="alert" role="alert" onClick={()=>fail('')}>{error} ×</button>
+ return <div className={focus?'studio focus':'studio'}>
+  <header>
+   <div className="wordmark"><svg viewBox="0 0 40 36" width="42" aria-hidden="true" shapeRendering="crispEdges">
+    <path fill="#ffc76b" d="M21 2h8v2h4v4h2v8h-2v4h-4v2h-8v-2h-4v-4h-2V8h2V4h4z"/>
+    <path fill="#4c9d7c" d="M29 9h2v4h2v3h2v3h-2v2h3v3h2v3H23v-4h2v-4h-2v-3h3v-3h3z"/>
+    <path fill="#91d4a0" stroke="#142624" strokeWidth="1.5" d="M11 1h4v5h2v4h3v4h-3v2h4v4h2v3h-4v2h5v4H2v-4h4v-2H3v-3h2v-4h4v-2H6v-4h3V6h2z"/>
+    <path fill="#82cdb6" d="M2 31h14v2H2zm18 0h18v2H20zm-9 4h17v1H11z"/>
+   </svg>Pinewater</div>
+   <nav>{menu.map(([name,Icon])=><button key={name} aria-label={name} aria-current={(panel??'Office')===name?'page':undefined} onClick={()=>navigate(name==='Office'?null:name)}><Icon/><span>{name}</span></button>)}</nav>
+
+   <div className="end"><button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
+  </header>
+  <main>
+   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
+   <div className="tools lighting">
+     <button title="Afternoon" aria-pressed={view.period==='afternoon'} onClick={()=>patch({period:'afternoon'})}><Sun/>Day</button>
+     <button aria-pressed={view.period==='night'} onClick={()=>patch({period:'night'})}><MoonStar/>Night</button>
+   </div>
+   <div className="tools spaces">
+     <button aria-label="Previous room" title={spaces[roomIndex-1]??'Previous room'} disabled={!roomIndex} onClick={()=>moveRoom(-1)}><ChevronLeft/></button>
+     <select aria-label="Room" value={view.space} onChange={e=>patch({space:e.target.value})}>{spaces.map(s=><option key={s}>{s}</option>)}</select>
+     <button aria-label="Next room" title={spaces[roomIndex+1]??'Next room'} disabled={roomIndex===spaces.length-1} onClick={()=>moveRoom(1)}><ChevronRight/></button>
+   </div>
+    <div className="tools camera">
+     <button aria-label={view.motion?'Pause animation':'Play animation'} title={view.motion?'Pause animation':'Play animation'} onClick={()=>patch({motion:!view.motion})}>{view.motion?<Pause/>:<Play/>}</button>
+     <b/><button aria-label="Zoom out" disabled={view.zoom<=1} onClick={()=>zoom(-.2)}><Minus/></button>
+     <button aria-label="Reset zoom" title="Reset zoom" onClick={()=>patch({zoom:1})}>{Math.round(view.zoom*100)}%</button>
+     <button aria-label="Zoom in" disabled={view.zoom>=2} onClick={()=>zoom(.2)}><Plus/></button>
+     <b/><button aria-label="Focus mode" title="Focus mode" aria-pressed={focus} onClick={()=>focusMode(!focus)}>{focus?<Focus/>:<Expand/>}</button>
+    </div>
+
+   {!panel&&warning}
+  </main>
+  <footer>
+    <button className="identity" onClick={()=>navigate('Manager')}><Portrait/><span>Rowan<small>Studio manager</small></span></button>
+    {compose}
+    <button className="demo" onClick={()=>open('Projects')}><span>{current?.name??'Add project'}<small>{current?teamName:'Choose a folder'}</small></span></button>
+  </footer>
+  <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={()=>open(null)} onClick={e=>{if(e.target===dialog.current)open(null)}}>
+   <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={()=>open(null)}><X/></button></div>
+   {warning}
+   {panel==='Manager'&&(task?<Assignment key={task.id+'-'+task.plans.length} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
+      <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
+      {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
+      <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
+      <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
+      {[...waiting,...active,...tasks.filter(t=>['deferred','paused'].includes(t.status))].map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
+      <button onClick={()=>open('Archive')}>Browse previous work</button>
+   </>)}
+   {panel==='Projects'&&<Projects state={state} action={action} done={()=>{select('');open('Manager')}}/>}
+   {panel==='Archive'&&<Archive state={state} action={action} inspect={inspect}/>}
+   {panel==='Progress'&&<Progress tasks={tasks} roles={roles} action={action} inspect={inspect}/>}
+   {panel==='Team'&&<>
+     <div className="team-buttons"><button className="primary" onClick={()=>open('Progress')}><Trophy/>{level?'Studio level '+level:'Studio progress'}</button>
+     {current&&<TeamEditor key={current.id+JSON.stringify(current.team)} project={current} action={action}/>}</div>
+     <h2>{teamName} · {roles.length} people</h2>
+     <input value={query} placeholder="Find people, departments or specialties" onChange={e=>find(e.target.value)}/>
+     <div className={roles.length>5?'roster compact':'roster'}>
+       {employees.filter(r=>[r.name,r.role,r.department,...r.specialties].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(r=>
+         <button className="entry" key={r.name} onClick={()=>open(('person:'+r.name) as Panel)}>
+           <Portrait {...r}/><span>{r.name} · {r.role}<small>{r.department} · {r.state}</small>{current?.models?.[r.name]&&<small>{current.models[r.name]}</small>}</span>
+         </button>)}
+     </div>
+   </>}
+   {employee&&<><button className="back" onClick={()=>navigate('Team')}>← Team</button><EmployeeDetails key={state.current+employee.name} role={employee} model={current?.models?.[employee.name]??''} project={state.current} tasks={tasks} action={action} inspect={inspect}/></>}
+   {panel==='Token usage'&&<Usage state={state}/>}
+   {panel==='Settings'&&<>
+     <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
+     <label>Time of day<select value={view.period} onChange={e=>patch({period:e.target.value as View['period']})}>{['auto','morning','afternoon','sunset','evening','night'].map(s=><option key={s}>{s}</option>)}</select></label>
+     <label>Weather<select value={view.weather} onChange={e=>patch({weather:e.target.value as View['weather']})}>{['clear','rain','snow'].map(s=><option key={s}>{s}</option>)}</select></label>
+     {(['labels','motion','performance','progress'] as const).map((key,i)=><label key={key}>{['Show names','Animate studio','Performance mode','Decorations and levels'][i]}<input type="checkbox" checked={view[key]} onChange={()=>patch({[key]:!view[key]})}/></label>)}
+     <label>Lamp glow<input type="range" min={0} max={1.6} step=".1" value={view.strength} onChange={e=>patch({strength:+e.target.value})}/></label>
+     <small>Drag to pan and scroll to zoom. Use the filing cabinet for records or the trophy for milestones.</small>
+     <details><summary>Backup and recovery</summary><p>Backups contain project profiles, settings, assignments and private history. Project files are separate.</p>
+      <button disabled={state.busy} onClick={()=>action('backup').then(path=>notify('Saved '+path)).catch(()=>{})}>Create backup</button>
+      <select aria-label="Backup" value={backup} onChange={e=>choose(e.target.value)}><option value="">Choose backup</option>{state.backups.map(b=><option key={b}>{b}</option>)}</select>
+      <button disabled={state.busy||!backup} onClick={()=>{if(confirm('Restore this snapshot? A backup of current records will be saved first.'))action('restore',{id:backup,confirm:true}).then(()=>location.reload()).catch(()=>{})}}>Restore backup</button>
+      <small>{feedback}</small>
+     </details>
+     <button disabled={state.busy} onClick={()=>{
+       if(confirm('Stop the local office for all tabs?'))action('shutdown',{confirm:true}).then(stop).catch(()=>{})
+     }}>Stop local office</button>
+   </>}
+   </section>
+  </dialog>
+ </div>
+}

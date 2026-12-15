@@ -1,0 +1,82 @@
+.progression {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  container-type: inline-size;
+}
+.progression svg { width: 18px; height: 18px }
+.progression summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.progression summary svg { color: var(--mint) }
+.progression summary small { margin-left: auto; text-align: right }
+.progression summary::after { content: '+'; color: var(--mint); font-size: 17px }
+.progression details[open] > summary::after { content: '−' }
+.progression details { border-top: 1px solid var(--line) }
+.progression :is(summary,select,input,button):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+.progression .pg-level {
+  background: linear-gradient(135deg,#325147,#223b36);
+  border: 1px solid #5d7a60;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 8px;
+}
+.progression .pg-level > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.progression .pg-level strong { margin-left: auto; color: var(--gold) }
+.progression progress {
+  margin: 14px 0 6px;
+  appearance: none;
+  height: 9px;
+  width: 100%;
+  background: #142624;
+  border: 0;
+  border-radius: 2px;
+}
+.progression progress::-webkit-progress-bar { background: #142624; border-radius: 2px }
+.progression progress::-webkit-progress-value { background: var(--mint); border-radius: 2px }
+.progression progress::-moz-progress-bar { background: var(--mint) }
+.progression .pg-decoration { margin-top: 12px }
+.progression .pg-decoration span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mint) }
+.progression .pg-decoration svg { width: 13px }
+.progression .pg-decoration span[data-locked=true] { color: #b1c1b7 }
+.progression .pg-trophies { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; padding-bottom: 10px }
+.progression .pg-trophies > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  padding: 15px 6px;
+  background: #243d35;
+  border-radius: 10px;
+  box-shadow: inset 0 -4px #725339, inset 0 -6px #b98d5f;
+}
+.progression .pg-trophies small { color: #c4d3c9; font-size: 12px }
+.progression .pg-trophies svg { width: 27px; height: 27px; color: var(--gold); filter: drop-shadow(0 2px #3d2719) }
+.progression .pg-trophies [data-locked=true] { background: #142b27; box-shadow: inset 0 -4px #544332, inset 0 -6px #6b5840; color: #afbeb6 }
+.progression .pg-trophies [data-locked=true] svg { color: #83958c; filter: none }
+.progression .pg-row { display: flex; align-items: center; text-align: left; gap: 10px; width: 100%; padding: 10px 2px; border-bottom: 1px solid var(--line) }
+.progression .pg-row > span:not(.portrait) { flex: 1 }
+.progression .pg-row strong { color: var(--mint) }
+.progression .pg-row .portrait { width: 38px; height: 38px }
+.progression .pg-row .pg-gold { color: var(--gold) }
+.progression .pg-row .pg-silver { color: #cddff3 }
+.progression .pg-row .pg-bronze { color: #f3bb93 }
+.progression .pg-upload { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; margin: 8px 0 }
+.progression select { width: 100%; background: #122723; border: 1px solid #45635a; border-radius: 10px; padding: 10px; color: inherit; font: inherit }
+.progression input::file-selector-button { background: var(--mint); padding: 8px 10px; border-radius: 8px; color: #10241a; border: 0; margin-right: 10px; cursor: pointer }
+.progression .pg-gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.progression .pg-gallery button { display: grid; grid-template-columns: minmax(0,1fr); padding: 8px 4px }
+.progression .pg-gallery img { width: 100%; box-shadow: 0 0 0 2px #bc9265, 0 0 0 5px #70452c; border: 2px solid #44311c }
+.progression .pg-gallery span { margin-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+@container (max-width: 390px) {
+  .progression .pg-trophies { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .progression .pg-gallery { grid-template-columns: minmax(0,1fr) }
+}

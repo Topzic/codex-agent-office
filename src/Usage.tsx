@@ -1,0 +1,83 @@
+import {useMemo,useState} from 'react'
+import type {Snapshot} from './domain'
+import {groups,since,totals,turns} from './tokenStats'
+import {Portrait} from './Projects'
+import './usage.css'
+
+const fmt=(n:number)=>n.toLocaleString('en-US')
+const tabs={employee:'People',task:'Assignments',day:'Daily'} as const
+type Tab=keyof typeof tabs
+const count=(n:number)=>fmt(n)+(n===1?' turn':' turns')
+
+export default function Usage({state}:{state:Snapshot}){
+ const [project,setProject]=useState(state.current)
+ const [days,setDays]=useState(0)
+ const [tab,setTab]=useState<Tab>('employee')
+ const [task,setTask]=useState('')
+ const all=useMemo(()=>turns(state.tasks),[state.tasks])
+ const start=since(days)
+ const projects=state.projects
+ const tasks=state.tasks.filter(t=>!project||t.project===project)
+ const rows=all.filter(r=>(!project||project===r.task.project)&&(!task||task===r.task.id)&&r.at>=start)
+ const stats=totals(rows)
+ const list=groups(rows,tab)
+ const peak=Math.max(1,...list.map(group=>group.total))
+ const people=new Set(rows.map(r=>r.employee)).size
+ const selected=tasks.find(t=>t.id===task)
+ const scope=projects.find(p=>p.id===(selected?.project||project))?.name||'All projects'
+ const outputOnly=!stats.inputs&&stats.outputs===stats.count
+ return <div className="usage">
+   <div className="usage-filters">
+     <select aria-label="Usage project" value={project} onChange={e=>{setProject(e.target.value);setTask('')}}>
+       <option value="">All projects</option>
+       {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+     </select>
+     <select aria-label="Usage period" value={days} onChange={e=>setDays(Number(e.target.value))}>
+       <option value={0}>All time</option><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>
+     </select>
+     <select aria-label="Usage assignment" value={task} onChange={e=>setTask(e.target.value)}>
+       <option value="">All assignments</option>
+       {tasks.map(t=><option key={t.id} value={t.id}>{!project&&projects.find(p=>p.id===t.project)?.name+' · '}{new Date(t.created).toLocaleDateString()} · {t.status} · {t.request.slice(0,100)}</option>)}
+     </select>
+   </div>
+   <small>{scope} · {selected?'One assignment · '+selected.request.slice(0,100):'All assignments'}</small>
+   {!rows.length?<p>No token counts recorded for this selection. Counts appear after a Codex turn finishes.</p>:<>
+     <div className="usage-overview">
+       <small>{outputOnly?'Recorded output':stats.partial?'Known tokens':'Total tokens'}</small>
+       <strong>{fmt(stats.total)}</strong>
+       <small>{count(stats.count)} · {people} {people===1?'person':'people'}</small>
+       <div className="usage-bar" aria-hidden><i style={{width:100*stats.input/(stats.total||1)+'%'}}/><b style={{width:100*stats.output/(stats.total||1)+'%'}}/></div>
+       <div className="usage-metrics">
+         <span>Input<strong>{stats.inputs?fmt(stats.input):'—'}</strong></span>
+         <span>Output<strong>{stats.outputs?fmt(stats.output):'—'}</strong></span>
+         <span>Cached input<strong>{stats.caches?fmt(stats.cached):'—'}</strong></span>
+         <span>Uncached input<strong>{stats.pairs?fmt(stats.uncached):'—'}</strong></span>
+       </div>
+     </div>
+     <small>{outputOnly?'These records contain output only. Input and total usage are unknown.':<>
+       {stats.partial>0&&<>Incomplete counts · Input on {stats.inputs} of {stats.count} turns, output on {stats.outputs} of {stats.count}. Missing counts are excluded. </>}
+       Cached input is part of input. {stats.caches<stats.count&&<>Cached counts available for {stats.caches} of {stats.count} turns. </>}
+       {stats.pairs<stats.count&&<>Uncached input requires both counts. Coverage · {stats.pairs} of {stats.count} turns.</>}
+     </>}</small>
+     <div className="usage-tabs">{(Object.keys(tabs) as Tab[]).map(k=><button key={k} aria-pressed={k===tab} onClick={()=>setTab(k)}>{tabs[k]}</button>)}</div>
+     <div key={tab+project+days+task}>
+       {list.map(group=><details key={group.id}>
+         <summary>
+           {tab==='employee'&&<Portrait name={projects.find(p=>p.id===project)?.team?.custom?.find(r=>r.name===group.id)?.avatar??group.id}/>}
+           <span>{tab==='task'?group.entries[0].task.request.slice(0,110):group.id}
+             <small>{count(group.count)}{tab==='task'?' · '+group.entries[0].task.status:''}</small>
+             <span className="usage-bar"><i style={{width:group.input*100/peak+'%'}}/><b style={{width:group.output*100/peak+'%'}}/></span>
+           </span>
+           <strong>{fmt(group.total)}</strong>
+         </summary>
+         {group.entries.slice().sort((a,b)=>b.at-a.at).map((r,i)=><div className="usage-detail" key={i}>
+           <small>{new Date(r.at).toLocaleString()} · {r.employee}{r.phase&&' · '+r.phase}</small>
+           {r.task.request.slice(0,140)}
+           <small>{r.input==null?'—':fmt(r.input)} in · {r.output==null?'—':fmt(r.output)} out{r.cached!=null?' · '+fmt(r.cached)+' cached':''}{r.cached!=null&&r.input!=null&&r.cached<=r.input?' · '+fmt(r.input-r.cached)+' uncached':''}</small>
+         </div>)}
+       </details>)}
+     </div>
+     <small>Based on recorded Pinewater turns, including retries. A stopped or failed run may have no usage report.</small>
+   </>}
+ </div>
+}

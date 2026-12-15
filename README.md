@@ -4,7 +4,7 @@
 
 Codex Agent Office is a Windows web app that turns a local project into a shared workspace for a team of Codex agents. Give the manager a goal, choose a plan, and follow the work through implementation and independent review. You decide when the task is complete.
 
-> **Public showcase** · These screenshots show a demo project. The application, source code, original art files, and private workspaces are kept separately.
+> **Source available for inspection.** The office artwork is free to reuse in noncommercial projects. The application code has separate restrictions. Read the [permissions](LICENSE.md) before using either.
 
 ![Daytime office with four teammates in the studio and the manager chat below](docs/screenshots/office.png)
 
@@ -44,6 +44,25 @@ Completing an assignment and committing its changes are separate decisions.
 
 The dashboard runs in a browser and connects to a local Windows service. React handles the workspace, Phaser renders the office, and SQLite stores local assignment history. Codex handles AI work through an authenticated account. The office animation itself never starts an AI job.
 
+## What the source includes
+
+This repository contains the React dashboard, Phaser office, original office artwork, local Windows service, team editor, and automated tests. The screenshots use a demo project. The app starts with an empty workspace. The browser walkthrough builds a disposable example and simulates agent responses.
+
+There are no bundled client projects, accounts, or private workspaces. The optional Unity connector checks a locally configured relay against the selected project. Project-specific test suites are outside this repository.
+
+### Development reference for authorized users
+
+The Windows launcher uses Node.js 24 or newer, npm, and Git. It installs the locked dependencies, builds the client, and starts the office on the loopback interface. Codex requests require a signed-in account and may incur usage costs.
+
+| Command | Purpose |
+| --- | --- |
+| `npm.cmd ci` | Install locked dependencies |
+| `npm.cmd run build` | Type-check and build the dashboard |
+| `npm.cmd test` | Run automated tests |
+| `npm.cmd run test:visual` | Run the Edge walkthrough with a temporary workspace |
+
+Optional speech recognition uses a locally installed Whisper runtime or the browser's speech service. The local setup script downloads a runtime and English model and verifies their checksums. Local profiles, assignment logs, backups, and speech runtime files are excluded from Git.
+
 ## About this project
 
-An independent project by [Topzic](https://github.com/Topzic). This showcase has no installer or public source release. It grants no license to use, sell, redistribute, or adapt the application, screenshots, or artwork, including for personal or internal organizational use.
+An independent project by [Topzic](https://github.com/Topzic). See [code and artwork permissions](LICENSE.md).

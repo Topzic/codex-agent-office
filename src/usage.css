@@ -1,0 +1,28 @@
+.usage{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr);font-variant-numeric:tabular-nums}
+.usage-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.usage-filters select{min-width:0;width:100%;font-size:16px;text-overflow:ellipsis}
+.usage-filters select:last-child{grid-column:1/-1}
+.usage-overview{background:linear-gradient(125deg,#234a3e,#102622);border:1px solid #93d5aa44;padding:18px;border-radius:16px}
+.usage-overview>strong{font:600 44px/1.15 'Pixelify Sans',sans-serif;display:block;color:#fff4d6;margin:4px 0}
+.usage-bar{display:flex;overflow:hidden;border-radius:5px;height:6px;background:#ffffff10;margin-top:8px}
+.usage-overview>.usage-bar{height:10px;margin:18px 0 14px}
+.usage-bar i{background:var(--mint)}
+.usage-bar b{background:var(--gold)}
+.usage-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:12px 6px;font-size:13px}
+.usage small,.usage-metrics strong{overflow-wrap:anywhere}
+.usage-metrics span:first-child{color:var(--mint)}
+.usage-metrics span:nth-child(2){color:var(--gold)}
+.usage-metrics strong{display:block;font-size:clamp(15px,4.4vw,19px);margin-top:3px;color:#fff4d6}
+.usage-tabs{display:flex;gap:4px;padding:4px;border-radius:13px;background:#0f231f}
+.sheet .usage-tabs button{flex:1;padding:8px;min-height:40px;background:transparent}
+.sheet .usage-tabs button[aria-pressed=true]{background:#335c4d;color:#ffedc7}
+.sheet .usage details{padding:0}
+.sheet .usage summary{display:flex;align-items:center;gap:12px;color:inherit;padding:14px 3px;margin:0}
+.usage summary::-webkit-details-marker{display:none}
+.usage summary>span:not(.portrait){flex:1;min-width:0}
+.usage summary small{display:block;font-size:12px}
+.usage summary::after{content:'+';color:var(--mint);font-size:18px}
+.usage details[open] summary::after{content:'−'}
+.usage .portrait{height:36px;width:36px}
+.usage-detail{display:grid;gap:4px;padding:12px 14px;margin-bottom:8px;border-radius:10px;background:#10231f;font-size:14px}
+@media(max-width:370px){.usage-filters{grid-template-columns:1fr}.usage-overview{padding:12px}.sheet .usage-tabs button{padding:6px}}
