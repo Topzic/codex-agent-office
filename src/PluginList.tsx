@@ -1,7 +1,9 @@
 import {AudioLines,ChevronRight,CloudRain,Mic,Music2,Volume2} from 'lucide-react'
 import './plugins.css'
 
+import {InboxGlyph} from './InboxHost'
 const pages=[
+ ['Action Inbox',InboxGlyph,'Find approvals, blockers, playtests and audio reviews.'],
  ['Audio production',AudioLines,'Preview takes and approve WAV exports.'],
  ['Desk music',Music2,'Control the lo-fi player in Sound & play.'],
  ['Staff voices',Volume2,'Choose voices, captions and playback volume.'],

@@ -6,14 +6,17 @@ import {request} from './client'
 import type {Studio,Batch} from './soundTypes'
 import './soundStudio.css'
 
+type Drafts=Record<string,{choices:Record<number,'keep'|'revise'|'skip'>;feedback:string}>
+const saved=new Map<string,{drafts:Drafts;brief:string;usage:string;batch:string}>()
 export default function SoundStudio({project,action,tasks,inspect,initial}:{initial?:string;project:string;action:Action;tasks:Task[];inspect:(t:Task)=>Promise<void>}){
- const [usage,describe]=useState('')
+ const [usage,describe]=useState(()=>saved.get(project)?.batch===initial?saved.get(project)?.usage??'':'')
  const [studio,set]=useState<Studio>()
  const [busy,wait]=useState(false),[error,fail]=useState('')
- const [brief,write]=useState(''),[stable,allow]=useState(false)
+ const [brief,write]=useState(()=>saved.get(project)?.brief??''),[stable,allow]=useState(false)
  const [selected,choose]=useState<string[]>([]),[current,show]=useState(initial??'')
  type Picks=Record<number,'keep'|'revise'|'skip'>
- const [drafts,saveDrafts]=useState<Record<string,{choices:Picks;feedback:string}>>({})
+ const [drafts,saveDrafts]=useState<Drafts>(()=>saved.get(project)?.drafts??{})
+ useEffect(()=>{saved.set(project,{drafts,brief,usage,batch:current});if(saved.size>20)saved.delete(saved.keys().next().value!)},[project,drafts,brief,usage,current])
  const [query,search]=useState(''),[libraryQuery,filterLibrary]=useState('')
  const [playing,play]=useState(-1)
  const player=useRef<HTMLAudioElement>(null),generation=useRef(0)
@@ -60,7 +63,7 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
  }
  const batch=studio?.batches.find(a=>a.id===current)??studio?.batches.find(a=>!!current&&a.origin===current)??studio?.batches.find(a=>!a.folder)??studio?.batches[0]
  const artist=studio?.artist
- const key=project+'/'+batch?.id
+ const key=JSON.stringify([project,batch?.id,batch?.clips.map(c=>c.hash)])
  const {choices,feedback}=drafts[key]??{choices:{} as Picks,feedback:''}
  function chooseTake(value:Picks|((previous:Picks)=>Picks)){
    saveDrafts(old=>({...old,[key]:{feedback,choices:typeof value==='function'?value(old[key]?.choices??{}):value}}))

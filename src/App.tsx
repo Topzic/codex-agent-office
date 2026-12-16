@@ -1,3 +1,5 @@
+import {PreviewDraft,useSubmit} from './RequestDraft'
+import {useInbox} from './InboxHost'
 import PluginList,{type PluginPage} from './PluginList'
 import SoundStudio from './SoundStudio'
 import {useDeskMusic} from './DeskMusic'
@@ -45,11 +47,15 @@ function Connected({stop}:{stop:()=>void}){
 
 function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recovery;state:Snapshot;action:Action;error:string;fail:(s:string)=>void;stop:()=>void}){
  const [panel,open]=useState<Panel|null>(()=>!snapshot.projects.length&&!localStorage.getItem('office.setup.done')?'Office setup':null)
- const [draft,write]=useState('')
+ const [chatDrafts,setChatDrafts]=useState<Record<string,string>>({})
+ const draft=chatDrafts[snapshot.current]??''
+ function write(value:string|((prev:string)=>string)){
+   setChatDrafts(old=>({...old,[snapshot.current]:typeof value==='function'?value(old[snapshot.current]??''):value}))
+ }
  const [voiceShortcut,shortcut]=useState(false)
  const [selected,select]=useState('')
  const [query,find]=useState('')
- const [sending,send]=useState(false)
+ const {sending,submit:submitDraft}=useSubmit(action,inspect)
  const [view,set]=useState({...defaults,...snapshot.settings})
  const [feedback,notify]=useState('')
  const [backup,choose]=useState('')
@@ -103,7 +109,20 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const ambience=useAmbience({weather:view.weather,working:tasks.some(t=>running(t.status)),quiet:player.quiet,settings:page==='Office ambience'})
  const [soundBatch,setSoundBatch]=useState('')
  useEffect(()=>{if(panel!=='Audio production')setSoundBatch('')},[panel])
- const enabled={'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
+ const [returnInbox,goingBack]=useState(false)
+ const box=useInbox(state,async item=>{
+   if(item.category==='audio'){
+     if(!state.pendingAudio?.some(b=>b.project===item.project&&b.id===item.id&&b.pending))return
+     if(state.current!==item.project)await action('switch',{id:item.project})
+     setSoundBatch(item.id);open('Audio production')
+   }else{
+     const target=state.tasks.find(t=>t.project===item.project&&t.id===item.id&&!t.trashed)
+     if(!target)return
+     await inspect(target)
+   }
+   goingBack(true)
+ },()=>open('Action Inbox'))
+ const enabled={'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
  function choosePlugin(name:PluginPage){
    if(setup){setDetail(name);dialog.current?.scrollTo(0,0)}
    else navigate(name)
@@ -111,6 +130,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  async function togglePlugin(name:PluginPage){
    const next=!enabled[name]
    try{
+     if(name==='Action Inbox')box.enable(next)
      if(name==='Audio production'){
        const status=await action('sounds',{project:state.current,mode:'enable',enabled:next})
        if(next&&!status.ready)choosePlugin(name)
@@ -127,6 +147,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const list=<PluginList project={!!current} pending={state.soundDesk?.pending??0} choose={choosePlugin} enabled={enabled} toggle={togglePlugin}/>
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
+   {page==='Action Inbox'&&<>{box.controls}{!setup&&box.content}</>}
    {page==='Audio production'&&current&&<SoundStudio initial={soundBatch} tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
    {page==='Dictation'&&<label>Enable dictation and voice chat<input type="checkbox" checked={mic} onChange={()=>togglePlugin('Dictation')}/></label>}
@@ -134,7 +155,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    {ambience.controls}
  </>
  function close(){
-   setTrail([])
+   goingBack(false);setTrail([])
    setDetail(undefined)
    if(panel==='Office setup')localStorage.setItem('office.setup.done','1')
    open(null)
@@ -198,11 +219,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  async function submit(){
    if(!current){open('Projects');return}
    if(!draft.trim()){navigate('Manager');return}
-   send(true)
-   try{
-     const record=await action('request',{project:current.id,request:draft})
-     write('');await inspect(record)
-   }catch{/* Keep the request and the recovery message on this screen. */}finally{send(false)}
+   if(await submitDraft(current.id,draft))write(previous=>previous===draft?'':previous)
  }
  const compose=<Dictation help={!panel||panel==='Manager'?()=>{selectHelp('');open('Task help')}:undefined} mic={mic} talk={!panel||panel==='Manager'?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
  const warning=error&&<Notice issue={issue} message={error} task={panel==='Manager'?task:undefined} tasks={tasks} dismiss={()=>fail('')} go={(kind,id)=>recover(panel==='Manager'?task:undefined,kind,id)}/>
@@ -216,7 +233,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    </svg>Pinewater</div>
    <nav>{menu.map(([name,Icon])=><button key={name} aria-label={name} aria-current={(panel??'Office')===name?'page':undefined} onClick={()=>navigate(name==='Office'?null:name)}><Icon/><span>{name}</span></button>)}</nav>
 
-   <div className="end"><button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
+   <div className="end">{box.shortcut}<button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
   </header>
   <main>
    <Suspense fallback={<div role="status">Opening the studio…</div>}><Room studio={state.soundDesk?.ready?state.soundDesk:undefined} music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
@@ -248,17 +265,19 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
   <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
    <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={close}><X/></button></div>
    {warning}
+   {box.enabled&&returnInbox&&panel!=='Action Inbox'&&<button className="back" onClick={()=>{goingBack(false);setTrail([]);open('Action Inbox')}}>← Return to Action Inbox</button>}
    {previous&&!(panel==='Manager'&&task?.id===previous.id)&&<button className="back" onClick={()=>{setTrail(old=>old.slice(0,-1));void inspect(previous)}}>← Return to previous task</button>}
    {panel==='Plugins'&&<>
      <button className="back" onClick={()=>open('Settings')}>← Settings</button>
      {list}
    </>}
-   {panel&&['Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
+   {panel&&['Action Inbox','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
    {panel==='Task help'&&current&&<Talk key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
    {panel==='Talk to Rowan'&&current&&<Talk mic={mic} startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
    {panel==='Manager'&&(task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
+      {current&&state.soundDesk&&roles.some(r=>r.department==='Audio')&&<PreviewDraft key={current.id} project={current.id} action={action} inspect={inspect} artist={roles.find(r=>r.department==='Audio')!.name}/>}
       {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
       <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
       {current&&<button onClick={()=>{shortcut(false);open('Talk to Rowan')}}>Talk to Rowan</button>}
