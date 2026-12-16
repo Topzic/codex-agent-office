@@ -1,7 +1,8 @@
 import {attachment,audioBrief,prepare,transfer} from './audioTransfer.ts'
 import {sounds} from './sounds.ts'
 import {wantsNewAudio} from '../src/domain.ts'
-import {cleanAudio,captureContinuation,checkPendingAssets} from './changes.ts'
+import {cleanAudio,checkPendingAssets} from './changes.ts'
+import {inspectImplementation,checkAudio,remember,why} from './recovery.ts'
 import {needsResults,savedQA,playtest,playNotes,reviewReady} from '../src/blockers.ts'
 import {visible} from './visible.ts'
 import {unityStatus} from './unityStatus.ts'
@@ -88,7 +89,7 @@ export class Work {
      if(signal.aborted)return
      controller.abort()
      t.status='blocked';t.active=[]
-     add(t,'Office',String(e.message||e));this.persist(t)
+     add(t,'Office',String(e.message||e));this.persist(t);remember(this.db,t,why(e))
    }).finally(()=>{this.jobs.delete(t.id);this.emit()})
    return snapshot
  }
@@ -445,14 +446,7 @@ export class Work {
        if(t.previous||this.db.tasks(p.id).some(x=>x.audio?.batch===b.batch&&!['cancelled','rejected'].includes(x.status)))throw Error('Use the existing audio handoff.')
        t.audio=attachment(this.db,p,text(b.batch))
      }
-     if(t.audio){
-       if(candidate.kind!=='implementation')throw Error('Use an implementation plan for approved sounds.')
-       if(!t.previous){
-         const files=prepare(this.db,p,t.audio)
-         cleanAudio(p.root,files.map(f=>f.path))
-         if(candidate.files.some(path=>files.some(f=>f.path.toLowerCase()===path.toLowerCase())))throw Error('Keep attached sounds separate from code edits.')
-       }
-     }
+     checkAudio(this.db,p,t,candidate)
      if(t.option!==undefined&&candidate.kind!=='implementation')throw Error('This feature requires an implementation plan.')
      validatePlan(candidate,teamFor(p).slice(1).map(r=>r.name))
      if(candidate.kind==='audio'){
@@ -466,19 +460,12 @@ export class Work {
      }else{
        if(JSON.stringify(candidate)!==JSON.stringify(safePlan(b.plan)))throw Error('Save and review edits first.')
        if(candidate.kind==='implementation'){
-         if([...this.jobs.values()].some(j=>j.project===p.id))throw Error('Wait for other project work to finish.')
-         if(this.db.tasks().some(a=>a.id!==t.id&&running(a.status)&&planOf(a)?.kind==='implementation'))throw Error('Another writer is active.')
-         if(t.previous)t.baseline=captureRevision(p.root,t.previous,candidate.files)
-         else{
-           const accepted=this.db.tasks(p.id).filter(x=>x.id!==t.id&&x.status==='completed'&&x.directorApproved&&!x.commit&&x.receipt&&x.patch)
-           const result=captureContinuation(p.root,candidate.files,accepted.map(x=>x.receipt!))
-           t.baseline=result.baseline
-           t.priorWork=result.base
-           if(result.base){
-             const writers=accepted.filter(x=>result.sources.includes(x.receipt!)).flatMap(x=>x.writers??[])
-             t.writers=[...new Set([...writers,...(t.writers??[])])]
-             add(t,'Office','Verified prior locally approved edits in '+result.base.edits.length+' shared files. Review includes those edits and associated assets. Commit approval remains separate.')
-           }
+         const result=inspectImplementation(this,t,p,candidate)
+         t.baseline=result.baseline
+         t.priorWork=result.base
+         if(result.base){
+           t.writers=[...new Set([...result.writers,...(t.writers??[])])]
+           add(t,'Office','Verified prior locally approved edits in '+result.base.edits.length+' shared files. Review includes those edits and associated assets. Commit approval remains separate.')
          }
        }else{
          if(t.previous)throw Error('Keep the original changed paths in the revision, or open a separate research request.')

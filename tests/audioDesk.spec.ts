@@ -1,20 +1,13 @@
 import {test,expect} from '@playwright/test'
-import {mkdtempSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
 test('sound desk isolates picks and notes when browsing previews',async({page})=>{
  const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click({timeout:5000})
  await page.route('**/api',route=>{
+   if(route.request().postDataJSON().op==='state')return route.fulfill({json:{result:{projects:[{id:'demo',name:'Sound demo',root:'demo',preset:'general',profile:'Demo'}],current:'demo',settings:{},tasks:[],backups:[],busy:false}}})
    if(route.request().postDataJSON().op!=='sounds')return route.continue()
    const batches=['Day','Evening'].map(id=>({id,brief:id,clips:[{recipe:{name:id+' bird',source:'Robin'}}]}))
    return route.fulfill({json:{result:{enabled:true,ready:true,artist:'Ben',library:['Robin','Duck'],batches}}})
  })
  await page.goto('/')
- await click('Skip setup for now')
- await click('Projects')
- await page.getByLabel('Project folder').fill(mkdtempSync(join(tmpdir(),'sound-review-')))
- await page.locator('dialog').getByRole('button',{name:'Add project'}).click()
- await click('Close')
  await page.setViewportSize({width:390,height:844})
  await click('Settings')
  await click('Plugins')

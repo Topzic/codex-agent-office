@@ -5,6 +5,7 @@ export type Status='planning'|'draft'|'deferred'|'rejected'|'cancelled'|'working
 export type TokenUsage={input?:number;cached?:number;output?:number}
 export type Entry={frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
 export type Task={
+ recovery?:import('./recovery.ts').Recovery
  canRestoreReview?:boolean
  productionBatch?:string
  trashed?:boolean

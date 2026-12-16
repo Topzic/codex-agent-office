@@ -1,0 +1,12 @@
+.task-steps{display:grid;gap:8px}
+.task-steps ol{display:flex;flex-wrap:wrap;gap:5px 10px;font-size:13px;margin:0;padding:0;list-style:none}
+.task-steps li{border-top:3px solid #426358;color:#bacbc4;padding-top:5px;flex:auto}
+.task-steps li.passed{border-color:#82cdb6}
+.task-steps li[aria-current]{color:var(--gold);border-color:currentColor;font-weight:700}
+.sheet .task-guidance summary{cursor:pointer;padding-block:10px;color:var(--gold)}
+.sheet .task-guidance button{white-space:normal;overflow-wrap:anywhere}
+.sheet .field-error{color:#ffc29f;font-weight:600}
+.sheet .plan-fields :is(input,textarea,select)[aria-invalid=true],.sheet .plan-fields .invalid-body{outline:2px solid #ef9b6c;outline-offset:2px}
+.sheet .plan-fields .invalid-body{padding:5px;border-radius:8px}
+
+.dependency-link{display:grid;gap:8px;min-width:0}

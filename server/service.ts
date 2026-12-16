@@ -1,3 +1,4 @@
+import {remember,why} from './recovery.ts'
 import {availableModels} from './models.ts'
 import {Store,publicTask} from './store.ts'
 import {soundDesk} from './sounds.ts'
@@ -109,6 +110,16 @@ export class Service {
      }
      return true
    }
-   return this.work.command(op,b)
+   const track=['approve','requestFix','finishTask','retry','restoreReview','savePlan','reviewSaved'].includes(op)&&typeof b.id==='string'
+   try{
+     const result=this.work.command(op,b)
+     if(track)remember(db,db.task(b.id),undefined,op)
+     return result
+   }catch(error){
+     if(track){
+       try{remember(db,db.task(b.id),why(error))}catch{/* preserve the original failure */}
+     }
+     throw error
+   }
  }
 }

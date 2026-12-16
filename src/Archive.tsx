@@ -18,7 +18,7 @@ type Props = {
 type NameOf = (task: Task) => string
 type Period = 'Weekly' | 'Monthly'
 const categories = ['All records','Completed','Research','Audio production','Plans','Deferred','Rejected','Cancelled','Releases']
-const statuses = ['Ready for your approval','Playtest received','Ready to playtest','planning','draft','working','reviewing','decision','blocked','paused','completed','deferred','cancelled','rejected']
+const statuses = ['Waiting for your approval','Ready to resume','Changes requested','Saved review available','Waiting for Unity','Waiting for another assignment','Needs your attention','Ready for your approval','Playtest received','Ready to playtest','planning','working','reviewing','blocked','completed','deferred','cancelled','rejected']
 const unique = (items:string[])=>[...new Set(items)]
 const format = (at:number)=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
 const localDay = (at:number)=>{
@@ -90,7 +90,7 @@ function summarize(period:Period, rows:Task[], name:NameOf) {
   ].filter(Boolean).join('\n'))
   return [
     period+' studio summary', start.toLocaleDateString()+' – '+end.toLocaleDateString()+' · current filters',
-    tasks.length+' records · '+count('completed')+' completed · '+tasks.filter(awarded).length+' verified · '+count('blocked')+' blocked · '+count('Ready to playtest')+' ready to playtest',
+    tasks.length+' records · '+count('completed')+' completed · '+tasks.filter(awarded).length+' verified · '+tasks.filter(t=>t.status==='blocked').length+' blocked · '+count('Ready to playtest')+' ready to playtest',
     ...details
   ].join('\n\n')
 }
@@ -178,12 +178,12 @@ function RecordView({task:t, tasks, action, inspect, name, open, back}:{task:Tas
       <small>Requested {format(t.created)}</small>
       <small>{t.finished?'Finished':'Last activity'} {format(activity(t))} · {elapsed(t)} elapsed</small>
       {t.parent && <button onClick={()=>open(t.parent!)}>View source record <ChevronRight/></button>}
-      <Blocker task={t} action={action}/>
+      <Blocker task={t} action={action} inspect={inspect}/>
       <Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>
       {reportText(t) && <Markdown source text={reportText(t)}/>}
       {t.commit && <small>Commit <code>{t.commit}</code></small>}
       <div className="ar-row">
-        <button className="primary" onClick={()=>inspect(t)}>Open in Manager</button>
+        {t.status!=='blocked'&&t.recovery?.code!=='dependency'&&<button className="primary" onClick={()=>inspect(t)}>Open in Manager</button>}
         <button disabled={pending} onClick={()=>void duplicate('reopen')}>Reopen</button>
         <button disabled={!t.plans.length||pending} onClick={()=>void duplicate('copy')}>Duplicate plan</button>
       </div>
@@ -253,7 +253,7 @@ export default function Archive({state,action,inspect}:Props) {
     if(Boolean(t.trashed)!==trash)return false
     if(search&&!result?.ids?.has(t.id))return false
     if((filter.favorite&&!t.favorite)||(filter.pin&&!t.pin))return false
-    if((filter.status&&displayStatus(t)!==filter.status)||!matchesCategory(t,filter.category))return false
+    if((filter.status&&displayStatus(t)!==filter.status&&t.status!==filter.status)||!matchesCategory(t,filter.category))return false
     if(filter.tag&&!t.tags.includes(filter.tag))return false
     const day = localDay(activity(t))
     if((filter.from&&day<filter.from)||(filter.to&&day>filter.to))return false

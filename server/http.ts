@@ -1,3 +1,4 @@
+import {readiness,why} from './recovery.ts'
 import {sounds} from './sounds.ts'
 import {connection} from './connection.ts'
 import {conversation} from './conversation.ts'
@@ -65,6 +66,7 @@ export function createOffice(dir:string,dist:string,port:number){
          const {repair}=await import('./repair.ts')
          return send(200,{result:await repair(service.work,body,controller)})
        }
+       if(op==='readiness')return send(200,{result:readiness(service.work,service.db.task(text(body.id)),body.revision)})
        if(op==='sounds')return send(200,{result:await sounds(service.work,body)})
        if(op==='shutdown'){
          if(body.confirm!==true||service.work.jobs.size)throw Error('Confirm shutdown after all work stops.')
@@ -118,7 +120,7 @@ export function createOffice(dir:string,dist:string,port:number){
      }
      res.writeHead(200,{'Content-Type':mime[extname(file)]})
      res.end(content)
-   }catch(e){send(400,{error:e instanceof Error?e.message:'Invalid request'})}
+   }catch(e){send(400,{error:e instanceof Error?e.message:'Invalid request',issue:why(e)})}
  })
  const heartbeat=setInterval(()=>{for(const res of clients)res.write(': keep-alive\n\n')},20000).unref()
  function stop(){

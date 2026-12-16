@@ -26,40 +26,71 @@ export function playtest(t:Task){
    !!blocker(t)?.unity&&!/confirmed (?:bug|defect) found|tests? failed|regression failed/i.test(t.summary??'')&&
    !t.log.slice(t.log.indexOf(qa)+1).some(e=>e.by==='Verification evidence')
 }
-export const displayStatus=(t:Task)=>t.status==='implemented'||t.status==='decision'?'Ready for your approval':reviewReady(t)?'Playtest received':playtest(t)?'Ready to playtest':t.status
+export function displayStatus(t:Task):string{
+ if(t.recovery?.code==='dependency')return 'Waiting for another assignment'
+ if(t.recovery&&t.status==='draft')return 'Needs your attention'
+ if(t.status==='implemented'||t.status==='decision')return 'Ready for your approval'
+ if(t.status==='draft')return 'Waiting for your approval'
+ if(t.status==='paused')return 'Ready to resume'
+ if(t.status==='working'&&t.log.findLast(e=>e.by==='Director')?.text.startsWith('Requested changes'))return 'Changes requested'
+ if(t.status!=='blocked')return t.status
+ if(t.canRestoreReview)return 'Saved review available'
+ if(reviewReady(t))return 'Playtest received'
+ if(playtest(t))return 'Ready to playtest'
+ const issue=blocker(t)
+ if(issue?.unity)return 'Waiting for Unity'
+ if(issue?.title==='Another assignment is running')return 'Waiting for another assignment'
+ return 'Needs your attention'
+}
+
+// Chat, screenshots and new observations are not task verdicts.
+export function failureReason(t:Task){
+ if(t.recovery?.detail)return t.recovery.detail
+ const event=t.log.findLast(e=>!e.frame&&!['Rowan help','Unity QA','Verification evidence','Playtest','System','Earlier diff','Director','Saved review'].includes(e.by))
+ return event?.text||t.summary||''
+}
 
 export function blocker(t:Task){
+ if(t.recovery?.code==='dependency')return {...t.recovery,unity:false}
  if(t.status!=='blocked')return
- const last=t.log.findLast(e=>!e.frame&&e.by!=='Unity QA')
- const reason=last?.text||t.summary||''
+ const reason=failureReason(t)
  const report=!!t.summary&&reason===t.summary
- const detail=/specialist requested a scope decision/i.test(reason)?t.log.at(-2)?.text||reason:reason
+ const detail=/specialist requested a scope decision/i.test(reason)?t.log.findLast(e=>!e.frame&&!['Office','Rowan help','Unity QA','System','Director'].includes(e.by))?.text||reason:reason
  const card=(title:string,why:string,next:string,unity=false)=>({title,why,next,unity})
+ if(t.canRestoreReview)return card('Saved review available','The revision stopped before it replaced the earlier edits.','In Manager, choose Return to saved review. Pinewater checks the files first. This uses no Codex tokens.')
+ if(/^(revision stopped|the writer returned no changes)/i.test(reason)&&t.patch&&!/Unity verification|Play Mode/i.test(reason))
+   return card('No new changes applied','Your earlier work is ready for a decision. The latest request did not change it.',t.audio?'Choose New sound previews for new clips or Request code changes for existing clips.':'Review the saved work and approve it if satisfied, or describe the remaining change.')
+ if(/another writer|wait for (?:the current|active|other project)|already (?:running|working)/i.test(reason))
+   return card('Another assignment is running','An active task is using the same workspace.','Open Manager and check the active assignment. Return here after it finishes.')
+ if(/enable audio production|install .*audio|missing .*model|model .*unavailable|download .*model|install .*ffmpeg|no audio designer/i.test(reason))
+   return card('Audio setup needed','The selected audio workflow needs a plugin, model or designer.','Open Settings → Plugins → Audio production and check the required tools. Check Team for an audio designer.')
+ if(/approved wav|audio approval changed|unity destination already|audio asset|metadata.*changed/i.test(reason))
+   return card('Check the approved sounds','A sound or its destination no longer matches the approved batch.','Compare the attached sounds with the private export in Audio production. Keep existing files until you know why they differ.')
  if(t.audio&&!t.patch&&/specialist requested a scope decision|stopped before applying edits|did not return a valid implementation decision/i.test(reason))
-   return card('Audio integration stopped before apply','The writer did not clear the handoff. Approved sounds stay attached. Unity testing comes after the code and audio are installed.','Check the writer’s report for any scope changes. If the plan still covers the work, choose Approve and start work below to retry the writer. Retry planning asks Rowan for a different plan.')
+   return card('Audio integration stopped before apply','The writer did not clear the handoff. Approved sounds stay attached. Unity testing comes after the code and audio are installed.','Check the writer’s report for any scope changes. If the plan still covers the work, choose Approve and start work in Manager to retry the writer. Retry planning asks Rowan for a different plan.')
  if(/runtime acceptance incomplete|unity verification.{0,30}blocked|unity (?:mcp|gateway|editor|bridge)[^\n.]{0,80}(unavailable|not available|disconnected|not connected|not running|inaccessible)|(?:missing|pending|awaiting|needs?|requires?) unity (?:verification|checks|testing|handoff)|(?:play|edit) mode[^.\n]{0,80}(unverified|not run|not executed)/i.test(detail)){
    const offline=/unity (?:mcp|gateway|editor|bridge)[^\n.]{0,80}(unavailable|not available|disconnected|not connected|not running|inaccessible)/i.test(detail)
    return card('Unity verification needed',offline?'The reviewers could not reach Unity during the last check. Required tests are still unverified.':'The report lists outstanding Unity checks.',
-     'Run your project’s checks in Unity and record the results.'+(t.patch?' Enter the results below, then retry independent checks.':' Include the results when requesting a revised plan.'),true)
+     (offline?'Open the correct project in Unity and check the connection first. ':'')+'Run your project’s checks in Unity and record the results.'+(t.patch?' Enter the results below, then retry independent checks.':' Include the results when requesting a revised plan.'),true)
  }
  if(/changed outside|changed during|since approval|staged scope|reviewed changes no longer match|protected pending/i.test(detail))
-   return card('Files changed',excerpt(detail),'Compare the current files with the approved scope. Preserve unrelated edits and resolve conflicts before requesting a revised plan.')
+   return card('Files protected','One or more files differ from the approved version. Pinewater paused to preserve those changes.','Check the affected files in Manager. Finish any earlier assignment that owns them. Ask Rowan to identify unknown edits before retrying.')
  if(/ambiguous match|overlapping replacements|no exact match|unchanged replacement/i.test(detail))
    return card('Edit could not be matched',excerpt(detail),'Request changes and ask the writer to use unique, non-overlapping passages from the current files.')
  if(/invalid structured|full.file replacements|response capacity|exceeded 15 minutes/i.test(detail))
-   return card('Response incomplete',excerpt(detail),'Ask Rowan to split the work into smaller changes and use targeted edits. Review the revised scope before approving.')
+   return card('Response incomplete','The specialist ran out of time or returned an unreadable answer.','Check the saved work before retrying. If this repeats, ask Rowan to split the task. AI retries use tokens.')
  if(/scope expansion|scope decision|unapproved write|approved paths|protected ignored|missing prior edit/i.test(reason))
    return card('Scope decision needed',excerpt(detail),'Use Request changes to clarify the allowed files or narrow the task. Review the new plan before approving.')
  if(/rate limit|quota|usage limit/i.test(detail))
-   return card('Usage limit reached',excerpt(detail),'Check the account limit and wait until capacity is available before retrying.')
+   return card('Usage limit reached','Codex has temporarily stopped accepting requests.','Check your account limit and wait until capacity returns. Retrying the task uses tokens.')
  if(/login|authentication|unauthorized/i.test(detail))
-   return card('Sign-in required',excerpt(detail),'Check the Codex sign-in on the computer running Pinewater, then retry.')
+   return card('Sign-in required','Pinewater could not authenticate with Codex.','Open Settings → Office setup and check the Codex connection. Sign in on the host computer if prompted.')
  if(report||t.patch){
    const line=detail.split('\n').find(line=>/failed|missing|unable|could not|incomplete|unverified|not run|blocked|cannot/i.test(line))
    return card('Review needs attention',excerpt(line||detail)||'Required checks have not passed.',
     t.patch?'Check the report and saved changes. Request changes for a code issue, or add new test evidence before retrying review.':'Review the findings and use Request changes to address the missing evidence.')
  }
- return card('Assignment stopped',excerpt(detail)||'The last run did not finish.','Read the latest entry in the run log. Fix the reported issue before retrying or ask Rowan to revise the plan.')
+ return card('Assignment needs attention','The last run stopped without a confirmed result.','Open Task help and select this task. Ask Rowan to diagnose it before spending tokens on another attempt.')
 }
 
 export function outstanding(summary=''){

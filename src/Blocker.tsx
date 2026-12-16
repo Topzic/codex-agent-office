@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {CircleAlert,Plug} from 'lucide-react'
 import type {Task} from './domain'
 import type {Action} from './client'
-import {blocker,outstanding,playtest,reviewReady} from './blockers'
+import {blocker,failureReason,outstanding,playtest,reviewReady} from './blockers'
 
 function Connection({task,action}:{task:Task;action:Action}){
  const [busy,setBusy]=useState(false)
@@ -37,7 +37,8 @@ export function Blocker({task,action,inspect}:{task:Task;action?:Action;inspect?
    <strong><CircleAlert size={18}/>{info.title}</strong>
    {inspect&&<b>{task.request.slice(0,120)}</b>}
    <div>{info.why}</div>
-   {task.patch&&<small>Changes saved · Awaiting verification</small>}
+   <small>{task.patch?'Changes saved · Awaiting verification':task.canRestoreReview?'Earlier edits retained':task.audio?'Approved sounds remain attached.':task.plans.length?'Plan saved · Check the log for the last completed step.':'Your request is saved.'}</small>
+   {!!failureReason(task)&&<details><summary>Technical details</summary><div style={{whiteSpace:'pre-wrap'}}>{failureReason(task)}</div></details>}
    <div><b>Next step</b><br/>{info.next.replace('results below','results in Manager')}</div>
    {items.length>0&&<details className="checks" open={!inspect}><summary>Outstanding checks ({items.length})</summary>
      <ol>{items.map((item,i)=><li key={i}>{item}</li>)}</ol>

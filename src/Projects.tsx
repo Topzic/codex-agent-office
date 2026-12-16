@@ -95,7 +95,7 @@ export function EmployeeDetails({role,project,tasks,action,inspect,model}:{role:
     </select>
     <small>{saving?'Saving…':guide.models.length?'Applies to '+role.name+' in this project. Changes save automatically.':'Open Codex and refresh the office to load available models.'}</small>
   </label>}
-  {tasks.filter(t=>t.status==='blocked'&&(role.name==='Rowan'||t.plans.at(-1)?.agents.includes(role.name))).map(t=><Blocker key={t.id} task={t} inspect={inspect}/>)}
+  {tasks.filter(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency')&&(role.name==='Rowan'||t.plans.at(-1)?.agents.includes(role.name))).map(t=><Blocker key={t.id} task={t} inspect={inspect}/>)}
   <p style={{whiteSpace:'pre-line'}}>{role.description}</p>
   {guide.guide&&<details><summary>Role instructions</summary>
    <small>{guide.dir} / {role.name} / AGENTS.md</small>

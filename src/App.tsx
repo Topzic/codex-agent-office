@@ -8,7 +8,9 @@ import Talk from './Talk'
 import {useVoices} from './VoicePlayer'
 import {TeamEditor} from './TeamEditor'
 import Dictation from './Dictation'
-import {playtest,reviewReady} from './blockers'
+import {Notice} from './Notice'
+import type {Recovery} from './recovery'
+import {displayStatus,playtest,reviewReady} from './blockers'
 import Usage from './Usage'
 import {ChartColumn,ChevronLeft,ChevronRight} from 'lucide-react'
 import {useState,useEffect,useRef,useMemo,lazy,Suspense} from 'react'
@@ -41,23 +43,56 @@ function Connected({stop}:{stop:()=>void}){
  return <Dashboard {...office} state={office.state} stop={stop}/>
 }
 
-function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;error:string;fail:(s:string)=>void;stop:()=>void}){
- const [panel,open]=useState<Panel|null>(()=>!state.projects.length&&!localStorage.getItem('office.setup.done')?'Office setup':null)
+function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recovery;state:Snapshot;action:Action;error:string;fail:(s:string)=>void;stop:()=>void}){
+ const [panel,open]=useState<Panel|null>(()=>!snapshot.projects.length&&!localStorage.getItem('office.setup.done')?'Office setup':null)
  const [draft,write]=useState('')
  const [voiceShortcut,shortcut]=useState(false)
  const [selected,select]=useState('')
  const [query,find]=useState('')
  const [sending,send]=useState(false)
- const [view,set]=useState({...defaults,...state.settings})
+ const [view,set]=useState({...defaults,...snapshot.settings})
  const [feedback,notify]=useState('')
  const [backup,choose]=useState('')
  const [now,tick]=useState(Date.now())
  const dialog=useRef<HTMLDialogElement>(null)
  const [focus,focusMode]=useState(false)
- const current=state.projects.find(p=>p.id===state.current)
+ const current=snapshot.projects.find(p=>p.id===snapshot.current)
  const roles=useMemo(()=>current?teamFor(current):rolesFor('general'),[current?.preset,JSON.stringify(current?.team)])
  const teamName=current?.team?.mode==='custom'?'Custom team':(current?.team?.mode??current?.preset)==='game'?'Game studio':'Core team'
+ const [helpTask,selectHelp]=useState('')
+ const [trail,setTrail]=useState<string[]>([])
+ const [checks,cache]=useState<Record<string,{revision:number;issue:Recovery}>>({})
+ const [recheck,refreshPlan]=useState(0)
+ const state=useMemo(()=>({...snapshot,tasks:snapshot.tasks.map(t=>{
+   const check=checks[t.id]
+   return check&&check.revision===t.revision?{...t,recovery:check.issue}:t
+ })}),[snapshot,checks])
  const tasks=state.tasks.filter(t=>t.project===state.current)
+ const previous=tasks.find(t=>t.id===trail.at(-1))
+ function recover(source:Task|undefined,kind:string,target?:string){
+   if(kind==='readiness'&&source){
+     const info:Recovery|null=JSON.parse(target??'null')
+     cache(old=>{
+       const copy={...old}
+       if(info)copy[source.id]={issue:info,revision:source.revision}
+       else delete copy[source.id]
+       return copy
+     })
+     return
+   }
+   fail('')
+   if(kind==='check'){refreshPlan(v=>v+1);return}
+   if(kind==='refresh'){void action('state').catch(()=>{});return}
+   if(source)setTrail(old=>[...old.filter(id=>id!==source.id&&id!==target),source.id])
+   if(kind==='task'){
+     const other=tasks.find(t=>t.id===target)
+     if(other)void inspect(other)
+   }else if(kind==='help'){selectHelp(source?.id??'');open('Task help')}
+   else if(kind==='connection'){setDetail(undefined);open('Office setup')}
+   else if(kind==='plugins')open('Plugins')
+   else if(kind==='team')navigate('Team')
+ }
+
  const player=useVoices(state.current,roles,tasks,panel==='Task help'||panel==='Talk to Rowan'||panel==='Plugins'||panel==='Staff voices'||panel==='Office setup')
  const music=useDeskMusic(player.quiet)
  const [mic,setMic]=useState(()=>localStorage.getItem('office.mic')==='true'||(localStorage.getItem('office.mic')===null&&!!localStorage.getItem('pinewater.voices.v1')))
@@ -99,6 +134,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    {ambience.controls}
  </>
  function close(){
+   setTrail([])
    setDetail(undefined)
    if(panel==='Office setup')localStorage.setItem('office.setup.done','1')
    open(null)
@@ -110,10 +146,10 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const level=view.progress?levelOf(tasks):0
  const employees=roles.map(r=>{
    const job=active.find(t=>t.active.includes(r.name))
-   const latest=tasks.find(t=>t.status==='blocked'&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
+   const latest=tasks.find(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
    const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
    const status=job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
-   return {...r,state:status}
+   return {...r,state:status,caption:latest?displayStatus(latest):status}
  })
  useEffect(()=>{
    const id=setInterval(()=>tick(Date.now()),2000)
@@ -166,10 +202,10 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    try{
      const record=await action('request',{project:current.id,request:draft})
      write('');await inspect(record)
-   }catch{open('Manager')}finally{send(false)}
+   }catch{/* Keep the request and the recovery message on this screen. */}finally{send(false)}
  }
- const compose=<Dictation help={!panel||panel==='Manager'?()=>open('Task help'):undefined} mic={mic} talk={!panel||panel==='Manager'?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
- const warning=error&&<button className="alert" role="alert" onClick={()=>fail('')}>{error} ×</button>
+ const compose=<Dictation help={!panel||panel==='Manager'?()=>{selectHelp('');open('Task help')}:undefined} mic={mic} talk={!panel||panel==='Manager'?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
+ const warning=error&&<Notice issue={issue} message={error} task={panel==='Manager'?task:undefined} tasks={tasks} dismiss={()=>fail('')} go={(kind,id)=>recover(panel==='Manager'?task:undefined,kind,id)}/>
  return <div className={focus?'studio focus':'studio'}>
   <header>
    <div className="wordmark"><svg viewBox="0 0 40 36" width="42" aria-hidden="true" shapeRendering="crispEdges">
@@ -212,15 +248,16 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
   <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
    <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={close}><X/></button></div>
    {warning}
+   {previous&&!(panel==='Manager'&&task?.id===previous.id)&&<button className="back" onClick={()=>{setTrail(old=>old.slice(0,-1));void inspect(previous)}}>← Return to previous task</button>}
    {panel==='Plugins'&&<>
      <button className="back" onClick={()=>open('Settings')}>← Settings</button>
      {list}
    </>}
    {panel&&['Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
-   {panel==='Task help'&&current&&<Talk key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
+   {panel==='Task help'&&current&&<Talk key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
    {panel==='Talk to Rowan'&&current&&<Talk mic={mic} startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
-   {panel==='Manager'&&(task?<Assignment audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
+   {panel==='Manager'&&(task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
       {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
       <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
@@ -240,7 +277,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
      <div className={roles.length>5?'roster compact':'roster'}>
        {employees.filter(r=>[r.name,r.role,r.department,...r.specialties].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(r=>
          <button className="entry" key={r.name} onClick={()=>open(('person:'+r.name) as Panel)}>
-           <Portrait {...r}/><span>{r.name} · {r.role}<small>{r.department} · {r.state}</small>{current?.models?.[r.name]&&<small>{current.models[r.name]}</small>}</span>
+           <Portrait {...r}/><span>{r.name} · {r.role}<small>{r.department} · {r.caption}</small>{current?.models?.[r.name]&&<small>{current.models[r.name]}</small>}</span>
          </button>)}
      </div>
    </>}

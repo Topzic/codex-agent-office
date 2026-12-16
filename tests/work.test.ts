@@ -569,3 +569,48 @@ test('task help checks the project, saves a diagnosis and applies only an exact 
  assert.equal(readFileSync(file,'utf8'),'const ready=true // local')
  await assert.rejects(run(apply))
 })
+
+test('readiness finds multiple pending owners after reload and rechecks before starting',async()=>{
+ using f=fixture()
+ const {applyChanges,capture}=await import('../server/changes.ts')
+ const {readiness,inspectImplementation}=await import('../server/recovery.ts')
+ const git=(...args:string[])=>execFileSync('git',args,{cwd:f.root,windowsHide:true})
+ git('init','-q','-b','main')
+ const paths=['primary.txt','secondary.txt','manual.txt']
+ const write=(path:string,value:string)=>writeFileSync(join(f.root,path),value)
+ for(const path of paths)write(path,'base')
+ git('add','.');git('-c','user.name=Demo','-c','user.email=demo@example.invalid','commit','-qm','base')
+ const owners:Task[]=[]
+ for(const path of paths.slice(0,2)){
+   const task=await f.draft({...build,files:[path]})
+   const receipt=applyChanges(f.root,capture(f.root,[path]),[{path,content:'pending'}])
+   const owner={...task,receipt,patch:receipt.patch,status:'implemented' as const}
+   f.db.save(owner)
+   owners.push(owner)
+ }
+ const draft=await f.draft({...build,files:paths})
+ const calls=f.calls.length
+ const reopened=new Store(f.db.dir)
+ try{
+   const work=new Work(reopened,()=>{},async()=>{throw Error('No calls during readiness')})
+   const before=reopened.task(draft.id)
+   const issue=readiness(work,before,before.revision).issue
+   assert.equal(issue?.code,'dependency')
+   assert.deepEqual(issue?.related.slice().sort(),owners.map(x=>x.id).sort())
+   assert.deepEqual(issue?.files.slice().sort(),paths.slice(0,2))
+   assert.deepEqual(reopened.task(draft.id),before)
+   assert.equal(work.jobs.size,0)
+ }finally{reopened.close()}
+ assert.throws(()=>f.action('approve',draft),/pending/i)
+ for(const owner of owners)f.action('finishTask',owner)
+ const current=f.db.task(draft.id)
+ assert.deepEqual(readiness(f.work,current,current.revision),{})
+ const result=inspectImplementation(f.work,current,f.db.project(current.project),planOf(current)!)
+ assert.deepEqual(result.base?.edits.map(e=>e.path).sort(),paths.slice(0,2))
+ write('manual.txt','unsaved')
+ assert.throws(()=>f.action('approve',current),/pending/i)
+ assert.equal(readiness(f.work,current,current.revision).issue?.code,'protected')
+ assert.equal(readFileSync(join(f.root,'manual.txt'),'utf8'),'unsaved')
+ assert.equal(f.calls.length,calls)
+ assert.equal(f.work.jobs.size,0)
+})

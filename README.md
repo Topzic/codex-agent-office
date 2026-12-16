@@ -58,6 +58,10 @@ Switch to night mode and visit the audio desk.
 | :---: | :---: |
 | [<img src="docs/screenshots/desktop-night.png" width="640" alt="Sound & Play on desktop">](docs/screenshots/desktop-night.png) | [<img src="docs/screenshots/phone-night.png" width="180" alt="Sound & Play on phone">](docs/screenshots/phone-night.png) |
 
+## Guided task recovery
+
+Open an implementation plan in Manager to check its files and see who needs to act next. If another assignment holds a file, open that assignment and review the saved work. **Return to previous task** brings you back with your draft intact. **Check again** rechecks readiness without starting work or spending Codex tokens. Expand the details to inspect affected files, or use **Ask Rowan for help** to investigate. Sending a question uses Codex.
+
 ## Manager shortcuts and task help
 
 Open **Manager** to draft a plan. The lifebuoy opens **Task help** for a specific assignment. Enable **Dictation** in Plugins to use the waveform for conversation or the microphone to dictate a draft. The same shortcuts appear in the main chat bar.

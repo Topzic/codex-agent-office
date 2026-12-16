@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {existsSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {captureContinuation,applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,previewCommit} from '../server/changes.ts'
+import {matchingPendingPaths,captureContinuation,applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,previewCommit} from '../server/changes.ts'
 
 function fixture(repo=false){
   const root=realpathSync.native(mkdtempSync(join(tmpdir(),'office-test-')))
@@ -204,4 +204,29 @@ test('follow-ups reuse exact approved edits across plans without widening the wr
  assert.equal(read('mine.txt'),'personal')
  git('add','a.txt')
  assert.throws(()=>captureContinuation(root,paths,[receipt]),/pending/)
+})
+
+test('successive approvals can share one earlier path without losing ownership of the others',()=>{
+ const {root,write,git,read}=fixture(true)
+ for(const f of ['common.txt','other.txt','manual.txt'])write(f,'original')
+ git('add','.');git('-c','user.name=Demo','-c','user.email=demo@example.invalid','commit','-qm','base')
+ const paths=['common.txt','other.txt']
+ const initial=applyChanges(root,capture(root,paths),paths.map(path=>({path,content:'first'})))
+ const follow=captureContinuation(root,['common.txt'],[initial])
+ const next=applyRevision(root,follow.base!,follow.baseline,[{path:'common.txt',content:'second'}])
+ const chain=[next,initial]
+ assert.deepEqual(matchingPendingPaths(root,paths,initial),['other.txt'])
+ const resumed=captureContinuation(root,paths,chain)
+ assert.deepEqual(resumed.sources,chain)
+ assert.deepEqual(resumed.base?.baseline.files.map(f=>f.content),['original','original'])
+ assert.equal(read('common.txt'),'second')
+ assert.throws(()=>captureContinuation(root,paths,[next,{...initial,patch:'invalid'}]),/pending/)
+ assert.throws(()=>captureContinuation(root,paths,[next,{...initial,assets:[{path:'missing.wav',hash:'invalid'}]}]),/pending/)
+ write('manual.txt','local')
+ assert.throws(()=>captureContinuation(root,[...paths,'manual.txt'],chain),/pending/)
+ write('common.txt','first')
+ assert.throws(()=>captureContinuation(root,paths,chain),/pending/)
+ write('common.txt','second')
+ git('add','other.txt')
+ assert.throws(()=>captureContinuation(root,paths,chain),/pending/)
 })

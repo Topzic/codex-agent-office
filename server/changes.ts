@@ -147,6 +147,28 @@ export function capture(root:string,paths:string[]):Baseline{
   return captureFiles(root,paths,[])
 }
 
+const indexEntry=(repo:Repository,path:string)=>repo.index.split('\0').filter(line=>line.slice(line.indexOf('\t')+1)===path).join('\0')
+
+// Compare only the requested paths. Other files from this receipt can have
+// newer approved owners. A diagnostic match alone never authorizes writing.
+export function matchingPendingPaths(root:string,paths:string[],receipt:Receipt):string[]{
+  const {baseline,edits,modes,patch}=receipt
+  const shared=edits.filter(e=>paths.includes(e.path))
+  if(!shared.length||!baseline.git)return []
+  try{
+    if(project(root)!==baseline.root||patchFor(baseline,planned(baseline,edits))!==patch)return []
+    const targets=unique(shared.map(e=>e.path))
+    const now=repository(root,targets)
+    if(!now||now.top!==baseline.git.top||now.head!==baseline.git.head||now.branch!==baseline.git.branch)return []
+    return shared.filter(edit=>{
+      const i=baseline.files.findIndex(f=>f.path===edit.path)
+      if(i<0||!modes[i]||indexEntry(now,edit.path)!==indexEntry(baseline.git!,edit.path))return false
+      const current=snapshot(root,edit.path)
+      return current.mode===modes[i]&&current.content===edit.content
+    }).map(e=>e.path)
+  }catch{return []}
+}
+
 // A previous task can authorize only its own unchanged text, never an
 // unrelated dirty path. Build a scoped receipt against the original Git base.
 export function captureContinuation(root:string,paths:string[],prior:Receipt[]){
@@ -156,15 +178,21 @@ export function captureContinuation(root:string,paths:string[],prior:Receipt[]){
     const owned=new Map<string,{edit:Edit,original:Snapshot,mode:number}>()
     const sources:Receipt[]=[]
     const assets=new Map<string,Asset>()
+    // Newest approval wins. Never fall back to a superseded version after a manual revert.
+    const claimed=new Set<string>()
     for(const source of prior){
-      const shared=source.edits.filter(e=>paths.includes(e.path)&&!owned.has(e.path))
-      if(!source.baseline.git||!shared.length)continue
+      const shared=source.edits.filter(e=>paths.includes(e.path)&&!claimed.has(e.path))
+      if(!shared.length)continue
+      for(const edit of shared)claimed.add(edit.path)
+      const matches=matchingPendingPaths(root,shared.map(e=>e.path),source)
+      if(!matches.length)continue
       try{
-        diff(root,source)
+        if(source.assets?.length)checkAssets(root,source.assets)
         checkPendingAssets(root,source)
-      }catch{continue}
+      }catch(e){throw Error('Protected pending audio asset. '+(e instanceof Error?e.message:'Review the previous export.'))}
       sources.push(source)
       for(const edit of shared){
+        if(!matches.includes(edit.path))continue
         const i=source.baseline.files.findIndex(f=>f.path===edit.path)
         owned.set(edit.path,{edit,original:source.baseline.files[i],mode:source.modes[i]})
       }
@@ -174,6 +202,10 @@ export function captureContinuation(root:string,paths:string[],prior:Receipt[]){
     const edits=Array.from(owned.values(),v=>v.edit)
     const baseline=captureFiles(root,paths,edits)
     if(!baseline.git||sources.some(s=>s.baseline.git?.head!==baseline.git?.head||s.baseline.git?.branch!==baseline.git?.branch))throw error
+    for(const source of sources){
+      const previous=source.baseline.git!
+      if(previous.top!==baseline.git.top||source.edits.some(e=>owned.get(e.path)?.edit===e&&indexEntry(previous,e.path)!==indexEntry(baseline.git!,e.path)))throw error
+    }
     const original={...baseline,files:baseline.files.map(f=>owned.get(f.path)?.original??f)}
     const base:Receipt={baseline:original,edits,modes:baseline.files.map(f=>owned.get(f.path)?.mode??f.mode),patch:patchFor(original,edits)}
     if(assets.size)base.assets=[...assets.values()]

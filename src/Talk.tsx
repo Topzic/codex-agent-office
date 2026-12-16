@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {displayStatus} from './blockers'
 import type {Task} from './domain'
 import type {Action} from './client'
 import {request} from './client'
@@ -7,7 +8,7 @@ import type {useVoices} from './VoicePlayer'
 import './talk.css'
 
 type Message={speaker:'Director'|'Rowan';message:string}
-export default function Talk({mic,project,player,plugins,back,startListening,help}:{help?:{tasks:Task[];action:Action;inspect:(task:Task)=>void};mic:boolean;startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
+export default function Talk({mic,project,player,plugins,back,startListening,help}:{help?:{initial?:string;tasks:Task[];action:Action;inspect:(task:Task)=>void};mic:boolean;startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
  const [proposal,preview]=useState<{id:string;patch:string;report:string}>()
  const [saved,setSaved]=useState(false)
  async function fix(apply=false){
@@ -19,7 +20,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
      preview(apply?undefined:result);setSaved(apply)
    }catch(e){fail((e as Error).message)}finally{wait(false)}
  }
- const [chosen,pick]=useState(()=>help?.tasks.find(t=>t.status==='blocked')?.id??help?.tasks[0]?.id)
+ const [chosen,pick]=useState(()=>help?.initial??help?.tasks.find(t=>t.status==='blocked')?.id??help?.tasks[0]?.id)
  const task=help?.tasks.find(t=>t.id===chosen)
  const [history,update]=useState<Message[]>([])
  const [draft,write]=useState('')
@@ -51,7 +52,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
    <button onClick={back}>← Manager</button>
    {help?<><small>Rowan reads the selected plan and recent log. Questions use Codex. Diagnoses are saved on idle tasks. You choose what runs.</small>
     <select aria-label="Task to diagnose" value={chosen??''} disabled={pending} onChange={e=>{preview(undefined);setSaved(false);pick(e.target.value);update([]);write('');fail('');player.stop()}}>
-     {help.tasks.map(t=><option key={t.id} value={t.id}>{t.status} · {t.request.slice(0,95)}</option>)}
+     {help.tasks.map(t=><option key={t.id} value={t.id}>{displayStatus(t)} · {t.request.slice(0,95)}</option>)}
     </select>
     {task?<><div className="bubble">{task.request.slice(0,450)}</div>
       <button disabled={pending} onClick={()=>void ask('What happened, what should I do next, and how can we prevent this next time?')}>Diagnose this task</button>

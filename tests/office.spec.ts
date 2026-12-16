@@ -273,7 +273,7 @@ test('full manager and office walkthrough',async({page})=>{
  await click('Close')
  await click('Manager')
  const blockedRecord=dialog.locator('.task').filter({hasText:request})
- await expect(blockedRecord).toContainText(/blocked/i)
+ await expect(blockedRecord).toContainText(/Waiting for Unity/i)
  await blockedRecord.click()
  await expect(blocker).toContainText('Unity')
  await expect(blocker).toContainText('Next step')

@@ -1,3 +1,4 @@
+import {displayStatus} from './blockers'
 import {useMemo,useState} from 'react'
 import type {Snapshot,Task} from './domain'
 import {groups,since,totals,turns} from './tokenStats'
@@ -44,7 +45,7 @@ export default function Usage({state}:{state:Snapshot}){
      </select>
      <select aria-label="Usage assignment" value={task} onChange={e=>setTask(e.target.value)}>
        <option value="">All assignments</option>
-       {tasks.map(t=><option key={t.id} value={t.id}>{!project&&projects.find(p=>p.id===t.project)?.name+' · '}{new Date(t.created).toLocaleDateString()} · {t.status} · {t.request.slice(0,100)}</option>)}
+       {tasks.map(t=><option key={t.id} value={t.id}>{!project&&projects.find(p=>p.id===t.project)?.name+' · '}{new Date(t.created).toLocaleDateString()} · {displayStatus(t)} · {t.request.slice(0,100)}</option>)}
      </select>
    </div>
    <small>{scope} · {selected?'One assignment · '+selected.request.slice(0,100):'All assignments'}</small>
@@ -72,7 +73,7 @@ export default function Usage({state}:{state:Snapshot}){
          <summary>
            {tab==='employee'&&<Portrait name={projects.find(p=>p.id===project)?.team?.custom?.find(r=>r.name===group.id)?.avatar??group.id}/>}
            <span>{tab==='task'?group.entries[0].task.request.slice(0,110):group.id}
-             <small>{count(group.count)}{tab==='task'?' · '+group.entries[0].task.status:''}</small>
+             <small>{count(group.count)}{tab==='task'?' · '+displayStatus(group.entries[0].task):''}</small>
              <span className="usage-bar"><i style={{width:group.input*100/peak+'%'}}/><b style={{width:group.output*100/peak+'%'}}/></span>
            </span>
            <strong>{fmt(group.total)}</strong>
