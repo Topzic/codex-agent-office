@@ -70,6 +70,18 @@ function currentBatches(batches:Batch[]){
  const replaced=new Set(batches.map(b=>b.parent))
  return batches.filter(b=>b.folder||!replaced.has(b.id))
 }
+// The office badge only needs display data. Recipes, paths and WAVs stay at the desk.
+export function pendingAudio(db:Work['db']){
+ return db.projects().flatMap(p=>{
+   const key='sounds:'+p.id
+   if(!db.get(key+':enabled',false))return []
+   const owner=teamFor(p).find(r=>r.department==='Audio')?.name??'Audio'
+   return currentBatches(db.get<Batch[]>(key,[])).filter(b=>!b.folder).map(b=>({
+     id:b.id,project:p.id,title:(b.clips[0]?.recipe.name||'Audio previews')+' · '+b.clips.length+' takes',
+     updated:b.at,owner,pending:true
+   }))
+ })
+}
 export function soundDesk(db:Work['db']){
  const project=db.get('current','')
  const key='sounds:'+project
@@ -160,10 +172,11 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
        'Director brief: '+brief
      ].join('\n')
      using temp=mkdtempDisposableSync(join(tmpdir(),'pine-sound-'))
-     const response=await work.run(temp.path,prompt,signal,(_,usage)=>{
+     const taskId=assignment?.id??(batch?db.tasks(p.id).find(t=>t.productionBatch===batch.id)?.id:undefined)
+     const response=await work.run(temp.path,prompt,signal,(_,usage,stats)=>{
        if(usage){
          const k='soundUsage:'+p.id,log=db.get<Entry[]>(k,[])
-         log.push({at:Date.now(),by:'System',employee:artist,text:'Audio production',usage})
+         log.push({at:Date.now(),by:'System',employee:artist,text:'Audio production',usage,metrics:{...stats,stage:'audio',taskId,runId:id,attempt:taskId?1+log.filter(e=>e.metrics?.taskId===taskId).length:1}})
          db.put(k,log)
        }
      },false,undefined,p.models?.[artist])

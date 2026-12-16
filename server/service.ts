@@ -1,7 +1,7 @@
 import {remember,why} from './recovery.ts'
 import {availableModels} from './models.ts'
 import {Store,publicTask} from './store.ts'
-import {soundDesk} from './sounds.ts'
+import {soundDesk,pendingAudio} from './sounds.ts'
 import {Work,profiles,text} from './work.ts'
 import {generate,discover,instructions,readNotes,updateNotes} from './team.ts'
 import {randomUUID} from 'node:crypto'
@@ -20,7 +20,7 @@ export class Service {
  constructor(dir:string,emit:()=>void){this.db=new Store(dir);this.work=new Work(this.db,emit)}
  state():Snapshot{
    const db=this.db
-   return {soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
+   return {pendingAudio:pendingAudio(db),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
     tasks:db.tasks().map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
  }
  command(op:string,b:Record<string,any>){

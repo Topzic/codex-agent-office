@@ -1,6 +1,6 @@
 import {checkAssets,type Asset} from './audioTransfer.ts'
 import {spawnSync} from 'node:child_process'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {closeSync, copyFileSync, constants, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync,
   readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync} from 'node:fs'
 import {dirname, isAbsolute, join, resolve} from 'node:path'
@@ -85,6 +85,11 @@ function snapshot(root:string,path:string):Snapshot{
     return {path,content,mode:info.mode}
   }
   return fail('Invalid file path')
+}
+
+// Advisory references use the same exact-path, secret and link checks as the editor.
+export function readKnowledgeText(root:string,path:string){
+ return snapshot(project(root),path).content
 }
 
 type Options={index?:string;input?:string;optional?:boolean;discover?:boolean}
@@ -466,4 +471,57 @@ export function applyOffice(proposal:ReturnType<typeof previewOffice>){
  verify(root,baseline,[],undefined,originals)
  for(const edit of edits)write(root,baseline.files.find(f=>f.path===edit.path)!,edit)
  verify(root,baseline,edits)
+}
+
+// A reusable review needs more than a matching patch. Include staged content,
+// every dirty/untracked file (even already dirty files), and any extra reads.
+// If the tree cannot be safely bounded, reviewers run normally without reuse.
+export function reviewStamp(root:string,dependencies:string[]=[]){
+ const base=project(root),repo=repository(base,[])
+ const digest=createHash('sha256')
+ let count=0
+ const paths=new Set(dependencies.map(exactPath))
+ if(repo){
+   if(realpathSync.native(repo.top)!==base)throw Error('Review spans another repository.')
+   const flags=git(base,['ls-files','--stage','-v','-z'])
+   if(flags.split('\0').some(line=>line&&!line.startsWith('H ')))throw Error('Index flags require fresh checks.')
+   digest.update(JSON.stringify(repo)).update(flags)
+   for(const row of repo.status.split('\0'))if(row)paths.add(exactPath(row.slice(3)))
+ }else{
+   const visit=(parent:string)=>{
+     if(++count>2000)throw Error('Use a fresh review for this project.')
+     for(const item of readdirSync(join(base,parent),{withFileTypes:true})){
+       const path=exactPath(parent+item.name)
+       if(item.isDirectory())visit(path+'/')
+       else if(item.isFile()&&paths.size<2000)paths.add(path)
+       else throw Error('Use a fresh review for this project.')
+     }
+   }
+   visit('')
+ }
+ return digest.update(reviewDependencies(base,[...paths])).digest('hex')
+}
+
+export function reviewDependencies(root:string,dependencies:string[]){
+ const base=project(root)
+ const digest=createHash('sha256')
+ let bytes=0,count=0
+ for(const path of [...new Set(dependencies.map(exactPath))].sort()){
+   let current=base
+   digest.update('\0'+path+'\0')
+   if(++count>4000)throw Error('Use a fresh review for this project.')
+   for(const part of path.split('/')){
+     current=join(current,part)
+     const stat=lstatSync(current,{throwIfNoEntry:false})
+     if(!stat){digest.update('absent');break}
+     if(stat.isSymbolicLink()||realpathSync.native(current)!==current)throw Error('Cannot reuse a linked input.')
+     if(current!==join(base,path)){
+       if(!stat.isDirectory())throw Error('Not a directory.')
+       continue
+     }
+     if(!stat.isFile()||stat.nlink!==1||(bytes+=stat.size)>64*1024*1024)throw Error('Input requires a fresh review.')
+     digest.update(stat.mode+' '+stat.size+'\0').update(readFileSync(current))
+   }
+ }
+ return digest.digest('hex')
 }

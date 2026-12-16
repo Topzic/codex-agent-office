@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto'
 import {writerEvidence} from './writerEvidence.ts'
 import {readiness,incidents} from './recovery.ts'
 import {mkdtempDisposableSync} from 'node:fs'
@@ -37,11 +38,12 @@ export async function conversation(work:Work,body:Record<string,unknown>,control
  work.jobs.set(id,{project:p.id,stop:controller})
  const timer=setTimeout(()=>controller.abort(),90000)
  try{
-   const answer=await work.run(folder.path,prompt,controller.signal,(_line,usage)=>{
+   const runId=randomUUID()
+   const answer=await work.run(folder.path,prompt,controller.signal,(_line,usage,stats)=>{
      if(!usage)return
      const key='talkUsage:'+p.id
      const log=work.db.get<Entry[]>(key,[])
-     log.push({at:Date.now(),by:'System',text:'Manager conversation',employee:'Rowan',usage})
+     log.push({at:Date.now(),by:'System',text:'Manager conversation',employee:'Rowan',usage,metrics:{...stats,stage:task?'help':'chat',taskId:task?.id,runId}})
      work.db.put(key,log)
    },false,undefined,p.models?.Rowan)
    const reply=text(answer,10000).slice(0,task?1600:500)

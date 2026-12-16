@@ -1,3 +1,4 @@
+import {compact} from './knowledge.ts'
 import type {Baseline,Receipt} from './changes.ts'
 
 export function writerBrief(baseline:Baseline){
@@ -15,7 +16,7 @@ export function reviewBrief(receipt:Receipt){
  const {baseline,edits,patch}=receipt
  const paths=edits.map(edit=>edit.path)
  if(!baseline.git){
-   return 'No Git baseline. Inspect the changed files '+JSON.stringify(paths)+' and this verified change set:\n'+patch
+   return 'No Git baseline. For new files the verified diff contains their full contents. Use it for inspection and read from disk as needed for tests, context or discrepancies. Inspect the changed files '+JSON.stringify(paths)+' and this verified change set:\n'+patch
  }
  const created=paths.filter(path=>baseline.files.some(f=>f.path===path&&f.content===null))
  const tracked=paths.filter(path=>!created.includes(path))
@@ -29,7 +30,7 @@ export function reviewBrief(receipt:Receipt){
 
 // Keep the full evidence in the archive. Shorten only repeated supporting notes.
 export function notes(reports:string[]){
- return reports.map(r=>r.length<=3200?r:r.slice(0,2100)+'\n[excerpt, verify against files]\n'+r.slice(-1000)).join('\n')
+ return [...new Set(reports)].map(r=>compact(r,2600)).join('\n')
 }
 
 // Decision logic stays in Work. This only chooses how to present the verdicts.

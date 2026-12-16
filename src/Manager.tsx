@@ -1,5 +1,6 @@
 import {useReadiness,useReviewDraft,PlanProgress,validateFields,type Recover} from './ManagerRecovery'
 import {Markdown,MarkdownEditor} from './Markdown'
+import {ReviewResume} from './ReviewResume'
 import {Playtest} from './Playtest'
 import {readFrame} from './Progress'
 import {Scene} from './Scene'
@@ -71,6 +72,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
  const [commit,msg]=useState(t.request.split('\n')[0].slice(0,100))
  const [pending,wait]=useState(false)
  const [retryRevision,confirmRetry]=useState<number>()
+ const resume=<ReviewResume key={t.id+'-'+t.revision} task={t} pending={pending} newInput={!!(share||evidence.trim())} needsEvidence={!share&&needsResults(t,evidence)} run={(fullReview,expectedChecks)=>act('retry',{fullReview,expectedChecks,...(evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}/>
  const changed=JSON.stringify(plan)!==JSON.stringify(edited)
  const reviewers=edited?reviewersFor(edited,roles):[]
  const canEdit=['draft','paused','blocked','deferred'].includes(t.status)&&!t.patch
@@ -130,7 +132,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     </div>
     {t.audio&&<small>New sound previews creates a separate draft for three variations using your notes. Approve the draft to render. Code changes use existing clips only.</small>}
     {held&&<>
-      <button disabled={pending||(!share&&needsResults(t,evidence))} onClick={()=>act('retry',{...(evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}>Retry independent checks</button>
+      {resume}
       <small>Approval saves your decision without AI usage. Add feedback to request changes. Optional review uses tokens and sends your notes to the reviewers.</small>
     </>}
     <small>Changes go to {plan?.agents[0]} for editing and then back through review. Rowan will ask for a new plan approval if the scope changes.</small>
@@ -157,8 +159,8 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     <textarea rows={3} maxLength={12000} placeholder="What ran, which version, results and any checks still missing…" value={evidence} onChange={e=>setEvidence(e.target.value)}/>
     <small>Retry sends these notes to the reviewers. They still need to verify the changes. Leave out secrets.</small>
   </label>}
-  {!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<small>{blocker(t)?.unity?'Add the remaining in-game results to retry. Copying the checklist won’t run tests. Retry sends results to the reviewers. It uses tokens and cannot run Unity tests.':'Wait for new evidence before retrying. Review uses tokens.'} The writer’s edits stay in place.</small>}
-  {!check.issue&&!t.canRestoreReview&&!held&&!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="row"><button disabled={pending||(!share&&needsResults(t,evidence))} onClick={()=>!t.patch?confirmRetry(t.revision):act('retry',{...(t.patch&&evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}>{t.patch?'Retry independent checks':'Retry planning'}</button><button onClick={()=>act('stop')}>Cancel</button></div>}
+  {!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<small>{blocker(t)?.unity?'Add the remaining in-game results to retry. Copying the checklist won’t run tests. Retry sends results to the reviewers. It uses tokens and cannot run Unity tests.':'Check which reviews can resume below. Add notes only if the evidence changed.'} The writer’s edits stay in place.</small>}
+  {!check.issue&&!t.canRestoreReview&&!held&&!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="column">{t.patch?resume:<button disabled={pending} onClick={()=>confirmRetry(t.revision)}>Retry planning</button>}<button onClick={()=>act('stop')}>Cancel</button></div>}
   <Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>
   {retryRevision===t.revision&&canEdit&&['blocked','paused'].includes(t.status)&&<dialog className="retry-choice" aria-labelledby="retry-title" ref={el=>{if(el&&!el.open){el.showModal();el.querySelector('button')?.focus()}}} onCancel={e=>{e.stopPropagation();confirmRetry(undefined)}} onClick={e=>{if(e.target===e.currentTarget)confirmRetry(undefined)}}>
     <div className="column">

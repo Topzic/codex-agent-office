@@ -3,7 +3,9 @@ export type Project={team?:TeamConfig;models?:Record<string,string>;id:string;na
 export type Plan={combined?:boolean;discovery?:boolean;body:string;kind:'research'|'implementation'|'audio';stable?:boolean;count?:number;agents:string[];files:string[]}
 export type Status='planning'|'draft'|'deferred'|'rejected'|'cancelled'|'working'|'reviewing'|'paused'|'blocked'|'implemented'|'decision'|'completed'
 export type TokenUsage={input?:number;cached?:number;output?:number}
-export type Entry={frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
+export type Stage='planning'|'research'|'writing'|'review'|'summary'|'audio'|'chat'|'repair'|'help'
+export type TurnMetrics={stage:Stage;attempt?:number;runId?:string;promptChars?:number;taskId?:string;commands?:number;duplicateCommands?:number;failedCommands?:number;toolChars?:number;checkpoint?:string}
+export type Entry={metrics?:TurnMetrics;frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
 export type Task={
  recovery?:import('./recovery.ts').Recovery
  canRestoreReview?:boolean
@@ -17,7 +19,7 @@ export type Task={
 export function wantsNewAudio(message:string){
  return /\b(?:create|produce|generate|design|render|make|record|new|replacement)\b.{0,80}\b(?:sounds?|audio|sfx|clips?|wavs?)\b/i.test(message)
 }
-export type Snapshot={soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
+export type Snapshot={pendingAudio?:import('./inboxTypes.ts').AudioItem[];soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
 export const running=(s:Status)=>['working','planning','reviewing'].includes(s)
 export const planOf=(t:Task)=>t.plans.at(-1)
 // Prefer the quality lead and a second uninvolved peer. When only one is free,
@@ -25,8 +27,10 @@ export const planOf=(t:Task)=>t.plans.at(-1)
 export function reviewersFor(p:Plan,team:Role[]){
  const priority=['Quality','Engineering','Interface','Production support']
  const rank=(r:Role)=>{const i=priority.indexOf(r.department);return i<0?priority.length:i}
- return team.filter(r=>r.department!=='Leadership'&&!p.agents.includes(r.name))
-   .sort((a,b)=>rank(a)-rank(b)).slice(0,p.combined?1:2).map(r=>r.name)
+ const reviewers=team.filter(r=>r.department!=='Leadership'&&!p.agents.includes(r.name))
+   .sort((a,b)=>rank(a)-rank(b)).slice(0,p.combined?1:2)
+ if(p.kind==='implementation'&&reviewers.length===2&&reviewers[0].department==='Quality'&&reviewers[1].department!=='Quality')reviewers.reverse()
+ return reviewers.map(r=>r.name)
 }
 export const awarded=(t:Task)=>t.status==='completed'&&t.verified===true
 export function validatePlan(plan:Plan,names:string[]){

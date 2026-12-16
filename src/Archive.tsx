@@ -44,7 +44,7 @@ function elapsed(t:Task) {
 }
 
 function describePlan(p:Plan) {
-  const mode=p.kind==='audio'?p.count+' private previews · Director audition':p.combined?'Combined review and testing · One independent reviewer · Local summary':p.discovery?'One researcher, then Rowan':'Two independent checks and Rowan’s report'
+  const mode=p.kind==='audio'?p.count+' private previews · Director audition':p.combined?'Combined review and testing · One independent reviewer · Local summary':p.discovery?'One researcher, then Rowan':p.kind==='implementation'?'Two independent checks · Rowan handles exceptions':'Two independent checks and Rowan’s report'
   return [p.kind, 'Team · '+p.agents.join(', '),mode,p.files.length ? 'Files · '+p.files.join(', ') : '', '',p.body].join('\n')
 }
 

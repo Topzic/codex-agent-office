@@ -68,6 +68,12 @@ export function createOffice(dir:string,dist:string,port:number){
          const {repair}=await import('./repair.ts')
          return send(200,{result:await repair(service.work,body,controller)})
        }
+       if(op==='reviewPreview'){
+         const t=service.db.task(text(body.id))
+         if(!t.receipt||t.trashed||t.revision!==body.revision||!['blocked','paused'].includes(t.status))throw Error('Reopen the saved review.')
+         const {currentReviewPreview}=await import('./reviewResume.ts')
+         return send(200,{result:await currentReviewPreview(service.work,t,service.db.project(t.project))})
+       }
        if(op==='readiness')return send(200,{result:readiness(service.work,service.db.task(text(body.id)),body.revision)})
        if(op==='sounds')return send(200,{result:await sounds(service.work,body)})
        if(op==='shutdown'){

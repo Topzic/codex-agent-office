@@ -672,7 +672,7 @@ test('matching full implementation checks skip synthesis and keep both independe
  assert.ok(!result.directorApproved)
  assert.match(result.summary!,/Validated logic/)
  assert.match(result.summary!,/Validated output/)
- assert.deepEqual(f.calls.map(c=>c.name),['Rowan','Theo','Arun','June'])
+ assert.deepEqual(f.calls.map(c=>c.name),['Rowan','Theo','June','Arun'])
 })
 test('matching evidence holds preserve every check without approving work or repeating Rowan',async()=>{
  using f=fixture()
@@ -694,4 +694,287 @@ test('a disagreement or escalation keeps Rowan and cannot override a failed chec
  assert.equal(result.status,'blocked')
  assert.equal(result.summary,'Manager findings')
  assert.equal(f.calls.at(-1)?.name,'Rowan')
+})
+
+import {previewReview} from '../server/reviewResume.ts'
+import {announcement} from '../src/announcements.ts'
+
+const checkpointPass=JSON.stringify({pass:true,kind:'clear',remaining:[],dependencies:['other.txt'],inspected:[edit.path],report:'No defects found'})
+const stopSecond:Run=async()=>{await setImmediate();throw Error('Connection lost in test lane')}
+async function interruptedReview(f:ReturnType<typeof fixture>){
+ writeFileSync(join(f.root,'other.txt'),'unchanged')
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),checkpointPass,stopSecond)
+ const result=await f.done(f.action('approve',draft))
+ assert.equal(result.status,'blocked')
+ assert.match(result.log.at(-1)!.text,/Connection lost/)
+ const preview=previewReview(f.work,result,f.db.project(result.project))
+ assert.deepEqual(preview.reuse,['June · code audit'])
+ assert.deepEqual(preview.run,['Arun · tests'])
+ assert.equal(f.calls.length,4)
+ assert.match(f.calls[2].prompt,/tests reviewer owns the acceptance matrix/)
+ assert.match(f.calls[3].prompt,/You own the acceptance matrix/)
+ return result
+}
+test('a restart resumes only the missing test lane with no additional writer call',async()=>{
+ using f=fixture()
+ const held=await interruptedReview(f)
+ const db=new Store(f.db.dir)
+ try{
+   const names:string[]=[]
+   const work=new Work(db,()=>{},async(_root,prompt)=>{
+     names.push(prompt.match(/^# (\w+) · /m)?.[1]??'')
+     assert.match(prompt,/Verify each acceptance criterion/)
+     return checkpointPass
+   })
+   const current=db.task(held.id)
+   assert.deepEqual(previewReview(work,current,db.project(current.project)).reuse,['June · code audit'])
+   work.command('retry',{id:current.id,revision:current.revision})
+   for(let i=0;i<100&&work.jobs.size;i++)await setImmediate()
+   assert.deepEqual(names,['Arun'])
+   const result=db.task(held.id)
+   assert.equal(result.status,'decision')
+   assert.match(result.summary!,/June · Code audit/)
+   assert.ok(!result.directorApproved)
+   assert.equal(result.patch,held.patch)
+ }finally{db.close()}
+})
+test('new evidence, changed dependency, team settings and force full all invalidate a review checkpoint',async()=>{
+ for(const mode of ['evidence','dependency','model','force']){
+   using f=fixture()
+   const held=await interruptedReview(f)
+   if(mode==='dependency')writeFileSync(join(f.root,'other.txt'),'different')
+   if(mode==='model')f.db.put('projects',[{...f.db.project(held.project),models:{June:'other'}}])
+   f.scripts.push(checkpointPass,checkpointPass)
+   const result=await f.done(f.action('retry',held,{fullReview:mode==='force',...(mode==='evidence'?{evidence:'New manual observation'}:{})}))
+   assert.equal(result.status,'decision',mode)
+   assert.equal(result.verified,true)
+   assert.deepEqual(f.calls.slice(4).map(c=>c.name),['June','Arun'],mode)
+ }
+})
+test('review checkpoints never mask edits or missing coverage and a new conflict still escalates',async()=>{
+ using f=fixture()
+ execFileSync('git',['init','--quiet','-b','main'],{cwd:f.root,windowsHide:true})
+ const held=await interruptedReview(f)
+ f.scripts.push(JSON.stringify({pass:true,report:'Skipped coverage',kind:'clear',remaining:[],dependencies:[]}),summary)
+ const blocked=await f.done(f.action('retry',held))
+ assert.equal(blocked.status,'blocked')
+ assert.equal(blocked.verified,false)
+ assert.deepEqual(f.calls.slice(4).map(c=>c.name),['Arun','Rowan'])
+ writeFileSync(join(f.root,edit.path),'manual edit')
+ assert.throws(()=>f.action('retry',blocked),/changed|outside/i)
+ assert.throws(()=>previewReview(f.work,blocked,f.db.project(held.project)),/changed|outside/i)
+ assert.equal(f.calls.length,6)
+})
+test('spoken review handoff names both independent reviewers',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ assert.match(announcement({...draft,status:'working',active:['Theo']},{...draft,revision:draft.revision+1,status:'reviewing',active:['June','Arun']})!.text,/June and Arun/)
+})
+
+test('submission retries return the same request even after restart, with no second planner call',async()=>{
+ using f=fixture()
+ const body={project:'alpha',request:'Prepare documentation',submissionId:'submit_123'}
+ f.scripts.push(JSON.stringify(research))
+ const initial=f.work.command('request',body)
+ assert.equal(f.work.command('request',body).id,initial.id)
+ await f.done(initial)
+ const restarted=new Work(f.db,()=>{},async()=>{throw Error('Unexpected model call')})
+ assert.equal(restarted.command('request',body).id,initial.id)
+ assert.throws(()=>restarted.command('request',{...body,request:'Change scope'}),/submission/)
+ assert.equal(f.calls.length,1)
+ assert.ok(!('submission' in initial))
+})
+test('explicit preview counts produce local drafts with no AI turns or automatic rendering',()=>{
+ using f=fixture()
+ const body={project:'alpha',request:'Two matching chimes',submissionId:'submit_456',previewCount:2}
+ assert.throws(()=>f.work.command('request',body),/Audio production/)
+ f.db.put('sounds:alpha:enabled',true)
+ const projects=f.db.projects()
+ projects[0].preset='game';f.db.put('projects',projects)
+ for(const count of [0,1.5,13])assert.throws(()=>f.work.command('request',{...body,previewCount:count}),/1–12/)
+ const draft=f.work.command('request',body)
+ assert.equal(draft.status,'draft')
+ assert.deepEqual(planOf(draft),{kind:'audio',body:body.request,agents:['Ben'],files:[],count:2,stable:false})
+ assert.equal(f.work.command('request',body).id,draft.id)
+ assert.equal(f.calls.length,0)
+ assert.equal(draft.productionBatch,undefined)
+})
+test('writer scope cannot be bypassed by resaving original file paths',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(JSON.stringify({report:'Need another module',blocked:true,requiredFiles:['extra.ts'],edits:[]}))
+ const stopped=await f.done(f.action('approve',draft))
+ const revised=f.action('savePlan',stopped,{plan:{...build,body:'Retry this version'}})
+ assert.throws(()=>f.action('approve',revised),/extra.ts/)
+ assert.equal(f.calls.length,2)
+})
+test('verified references pass across tasks only when the project, relevance and current file match',async()=>{
+ using f=fixture()
+ const path='colors.ts',source='export const frostPalette = 12'
+ writeFileSync(join(f.root,path),source)
+ const draft=await f.draft()
+ f.scripts.push(JSON.stringify({report:'Palette lookup',references:[{path,symbol:'frostPalette',purpose:'palette selection',test:'preview check'},{path:'../secret.ts',purpose:'forbidden'}],blocked:false,edits:[]}),pass,pass,summary)
+ const done=await f.done(f.action('approve',draft))
+ assert.equal(done.knowledge?.length,1)
+ assert.ok(!('knowledge' in publicTask(done)))
+ async function prompt(project='alpha',request='Improve palette'){
+   f.scripts.push(JSON.stringify(research))
+   await f.done(f.request(project,request))
+   return f.calls.at(-1)!.prompt
+ }
+ assert.match(await prompt(),/frostPalette/)
+ assert.doesNotMatch(await prompt('beta'),/frostPalette/)
+ assert.doesNotMatch(await prompt('alpha','Improve footnotes'),/frostPalette/)
+ writeFileSync(join(f.root,path),source.replace('12','25'))
+ assert.doesNotMatch(await prompt(),/frostPalette/)
+})
+test('implementation handoff carries structured risks and constraints into writing and review',async()=>{
+ using f=fixture()
+ const draft=await f.draft({...build,agents:['Theo','Ada']})
+ const report='Long background\n'+'omittable note\n'.repeat(460)+'Do not delete old history\n'+'more\n'.repeat(600)
+ f.scripts.push(JSON.stringify({report,blocked:false,edits:[],handoff:{risks:['Regression risk in import'],constraints:['Keep formatting']}}),answer([edit]),pass,pass,summary)
+ await f.done(f.action('approve',draft))
+ for(const call of f.calls.slice(2,5)){
+   assert.match(call.prompt,/Do not delete old history/)
+   assert.match(call.prompt,/Regression risk in import/)
+   assert.match(call.prompt,/Keep formatting/)
+ }
+})
+
+test('legacy approvals offer at most five hash-matching related paths, never old source',async()=>{
+ using f=fixture()
+ const files=Array.from({length:7},(_,i)=>'palette'+i+'.ts')
+ const draft=await f.draft({...build,files})
+ f.scripts.push(answer(files.map(path=>({path,content:'const privateSample=4\n'}))),pass,pass,summary)
+ const approved=await f.done(f.action('approve',draft))
+ assert.equal(approved.status,'decision')
+ f.action('leave',approved)
+ const legacy=f.db.task(draft.id)
+ delete legacy.knowledge
+ f.db.save(legacy)
+ writeFileSync(join(f.root,files[0]),'const privateSample=5')
+ async function prompt(){
+   f.scripts.push(JSON.stringify(research))
+   await f.done(f.request('alpha','Improve palette support'))
+   return f.calls.at(-1)!.prompt
+ }
+ const data=await prompt()
+ assert.equal(data.match(/palette\d\.ts/g)?.length,5)
+ assert.doesNotMatch(data,/privateSample|palette0\.ts/)
+ legacy.trashed=true
+ f.db.save(legacy)
+ assert.doesNotMatch(await prompt(),/palette\d\.ts/)
+})
+
+test('a stale explicit resume requires new confirmation before any Codex turn',async()=>{
+ using f=fixture()
+ const held=await interruptedReview(f)
+ const {run}=previewReview(f.work,held,f.db.project(held.project))
+ writeFileSync(join(f.root,'other.txt'),'changed since preview')
+ const refused=await f.done(f.action('retry',held,{fullReview:false,expectedChecks:run}))
+ assert.equal(refused.status,'blocked')
+ assert.equal(f.calls.length,4)
+ assert.match(refused.log.at(-1)!.text,/changed since the preview/)
+ assert.equal(refused.patch,held.patch)
+ assert.deepEqual(previewReview(f.work,refused,f.db.project(held.project)).reuse,[])
+})
+test('resuming a saved audit rechecks its inputs after the remaining reviewer finishes',async()=>{
+ using f=fixture()
+ const held=await interruptedReview(f)
+ f.scripts.push(async()=>{writeFileSync(join(f.root,'other.txt'),'mutated during check');return checkpointPass})
+ const heldAgain=await f.done(f.action('retry',held,{fullReview:false,expectedChecks:['Arun · tests']}))
+ assert.equal(heldAgain.status,'blocked')
+ assert.ok(!heldAgain.verified)
+ assert.equal(f.calls.length,5)
+ assert.match(heldAgain.log.at(-1)!.text,/Review inputs changed/)
+})
+
+test('planner and prerequisite specialist distinguish future outputs from missing inputs',async()=>{
+ using f=fixture()
+ const draft=await f.draft({...build,agents:['Theo','June']})
+ assert.match(f.calls[0].prompt,/Never assign post-change verification to them/)
+ f.scripts.push(JSON.stringify({report:'Check output after apply',blocked:true,edits:[]}))
+ const stopped=await f.done(f.action('approve',draft))
+ const june=f.calls.find(c=>c.name==='June')!
+ assert.match(june.prompt,/BEFORE Theo writes/)
+ assert.match(june.prompt,/unverified.*Do not block solely for missing proposed outputs/)
+ assert.match(june.prompt,/Block for missing prerequisites needed now/)
+ assert.equal(stopped.status,'blocked')
+ assert.equal(existsSync(join(f.root,'sample.txt')),false)
+})
+
+test('a review retry keeps the latest director correction without replaying earlier requests',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),pass,pass,summary)
+ const first=await f.done(f.action('approve',draft))
+ f.scripts.push(answer([{...edit,content:'first correction'}]),pass,pass)
+ const older=await f.done(f.action('requestFix',first,{feedback:'Original alignment instruction'}))
+ f.scripts.push(answer([{...edit,content:'second correction'}]),pass,reject)
+ const held=await f.done(f.action('requestFix',older,{feedback:'Replace alignment with equal spacing'}))
+ assert.equal(held.status,'blocked')
+ const before=f.calls.length
+ f.scripts.push(pass,pass,summary)
+ const result=await f.done(f.action('retry',held,{fullReview:true}))
+ assert.equal(result.status,'decision')
+ const resumed=f.calls.slice(before)
+ assert.deepEqual(resumed.map(c=>c.name),['June','Arun','Rowan'])
+ for(const call of resumed){
+   assert.match(call.prompt,/Replace alignment with equal spacing/)
+   assert.doesNotMatch(call.prompt,/Original alignment instruction/)
+ }
+})
+
+test('long handoffs keep labelled checks and all next steps even if phrases recur in omitted prose',async()=>{
+ using f=fixture()
+ const draft=await f.draft({...build,agents:['Theo','Ada']})
+ const report='Background\n'+'context\n'.repeat(520)+'Existing prose mentions preview passed\nChecks · fixed width\nRoutine ending'
+ const handoff={checks:['preview passed','fixed width','font comparison'],next:['Confirm label alignment\nCompare both themes','Try resizing','Try resizing']}
+ f.scripts.push(JSON.stringify({report,handoff,blocked:false,edits:[]}),answer([edit]),pass,pass,summary)
+ const done=await f.done(f.action('approve',draft))
+ assert.equal(done.status,'decision')
+ for(const call of f.calls.filter(c=>['Theo','June','Arun'].includes(c.name))){
+   for(const label of ['Checks · preview passed','Checks · fixed width','Checks · font comparison','Next steps · Confirm label alignment','Next steps · Compare both themes','Next steps · Try resizing']){
+     assert.equal(call.prompt.split(label).length,2,label)
+   }
+   assert.doesNotMatch(call.prompt,/Existing prose mentions/)
+ }
+})
+
+import {currentReviewPreview,reviewRound} from '../server/reviewResume.ts'
+test('preview drops stale editor checkpoints and never asks a model to check connectivity',async()=>{
+ using f=fixture()
+ const held=await interruptedReview(f)
+ const p=f.db.project(held.project)
+ const calls=f.calls.length
+ const round=reviewRound(f.work,held,p,{start:true,force:true,editor:'Edit Mode'})
+ round.save(0,{pass:true,local:false,kind:'clear',remaining:[],report:'Code verified'},['other.txt'])
+ const matching=await currentReviewPreview(f.work,held,p,async()=>'Edit Mode')
+ assert.deepEqual(matching.reuse,['June · code audit'])
+ for(const state of ['Play Mode','Unity status unavailable',undefined]){
+   const changed=await currentReviewPreview(f.work,held,p,async()=>state)
+   assert.equal(changed.reuse.length,0)
+   assert.match(changed.reason,/Editor state changed/)
+   assert.throws(()=>reviewRound(f.work,held,p,{start:true,editor:state,expectedChecks:matching.run}),/changed since the preview/)
+ }
+ assert.equal(f.calls.length,calls)
+})
+test('failed and unavailable QA survive retries exactly once without superseded or stale evidence',async()=>{
+ using f=fixture()
+ const held=await interruptedReview(f)
+ const failure='Unity regression results unavailable.'
+ held.log.push({by:'Unity QA',at:1,text:'Obsolete QA report'},{by:'Unity QA',at:2,text:failure})
+ f.db.save(held)
+ const start=f.calls.length
+ const wait=JSON.stringify({pass:false,kind:'evidence',remaining:['Verify the change'],report:'Tests needed'})
+ f.scripts.push(wait,wait)
+ const result=await f.done(f.action('retry',held))
+ const reviewers=f.calls.slice(start)
+ assert.equal(reviewers.length,2)
+ for(const r of reviewers){
+   assert.equal(r.prompt.split(failure).length,2)
+   assert.doesNotMatch(r.prompt,/Obsolete QA report/)
+ }
+ assert.equal(result.status,'blocked')
 })

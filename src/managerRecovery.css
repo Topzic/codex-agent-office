@@ -10,3 +10,5 @@
 .sheet .plan-fields .invalid-body{padding:5px;border-radius:8px}
 
 .dependency-link{display:grid;gap:8px;min-width:0}
+
+.review-resume{padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;min-width:0}.review-resume details p{white-space:pre-wrap;font-size:14px}.review-resume summary{cursor:pointer}.review-resume .row{flex-wrap:wrap}

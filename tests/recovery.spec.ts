@@ -68,3 +68,42 @@ test('desktop error stays opaque and only the dismiss button clears it',async({p
  await expect(alert).toHaveCount(0)
  await expect(dialog.getByLabel('Director request')).toHaveValue('Example')
 })
+
+test('saved review previews are read-only, and changed evidence requires a full review',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ const project={id:'desk',name:'Studio',root:'desk',preset:'general',profile:'Demo'}
+ const plan={body:'Add a filter',agents:['Theo'],kind:'implementation',files:['src/gallery.ts']}
+ const task={id:'resumable',project:'desk',request:'Finish layout',status:'blocked',patch:'Saved changes',
+   active:[],created:1,updated:2,revision:3,plans:[plan],tags:[],pin:false,favorite:false,
+   log:[{by:'June',text:'Reviewed the layout',at:1},{by:'Office',text:'Connection lost during review.',at:2}]}
+ const state={projects:[project],current:'desk',tasks:[task],settings:{},backups:[],busy:false}
+ const attempts:{fullReview:boolean;expectedChecks?:string[];evidence?:string}[]=[]
+ await page.route('**/api',route=>{
+   const data=route.request().postDataJSON()
+   const send=(result:unknown)=>route.fulfill({json:{result}})
+   if(data.op==='state')return send(state)
+   if(data.op==='reviewPreview')return send({reuse:['June · code audit'],run:['Arun · tests'],reason:'Unchanged files'})
+   if(data.op==='retry')attempts.push(data)
+   return send({})
+ })
+ await page.goto('/')
+ await page.getByRole('button',{name:'Manager',exact:true}).first().click()
+ await page.locator('dialog .task').filter({hasText:task.request}).click()
+ const resume=page.getByRole('button',{name:'Resume missing checks'})
+ const full=page.getByRole('button',{name:'Run full review'})
+ await expect(resume).toBeEnabled()
+ await expect(page.getByText(/Eligible to reuse/)).toContainText('June')
+ await page.getByText('View previous findings').click()
+ await expect(page.locator('.review-resume')).toContainText('Reviewed the layout')
+ expect(attempts).toHaveLength(0)
+ await resume.press('Enter')
+ await expect.poll(()=>attempts.length).toBe(1)
+ expect(attempts[0]).toMatchObject({fullReview:false,expectedChecks:['Arun · tests']})
+ await expect(full).toBeEnabled()
+ await page.getByLabel('Verification results').fill('New keyboard test passed')
+ await expect(resume).toHaveCount(0)
+ await full.press('Enter')
+ await expect.poll(()=>attempts.length).toBe(2)
+ expect(attempts[1]).toMatchObject({fullReview:true,evidence:'New keyboard test passed'})
+ expect(attempts[1].expectedChecks).toBeUndefined()
+})

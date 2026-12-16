@@ -218,3 +218,24 @@ export function updateNotes(directory: string, name: string, notes: string): voi
   const at = current.indexOf(marker)
   save(path, (at < 0 ? current : current.slice(0, at)) + marker + notes)
 }
+
+// Build a turn-specific in-memory guide. Never rewrite personal instructions on disk.
+export function turnGuide(saved:string,profile:string,mode:'planning'|'delivery'|'summary'){
+ const original=saved.replaceAll('\r\n','\n')
+ const header=original.slice(0,original.indexOf('\n'))
+ const boundary=original.indexOf(marker)
+ const body=original.slice(header.length+1,boundary)
+ const generated=boundary>0&&header===stamp(body)
+ const project='## Project evidence\n\n'
+ const start=body.indexOf(project)
+ const end=body.lastIndexOf('\n\n## Handoff')
+ let guide=original
+ if(generated&&start>=0&&end>start){
+   const lines=profile.split('\n')
+   const scope=mode==='planning'?profile:lines.filter(l=>/^(Project|Git|Unity |Node\.js|Test locations|Instructions and references)/.test(l)).join('\n')
+   guide=body.slice(0,start+project.length)+scope+body.slice(end)+original.slice(boundary)
+   if(mode==='summary')guide=guide.replace(analysisPrompt+' Propose an editable plan. Await approval before any specialist work, including research.','Summarize the supplied evidence. Investigate only conflicting or missing evidence within the approved scope.')
+ }else if(mode==='planning'&&!guide.includes(profile))guide+='\nCurrent project profile (supersedes older discovery):\n'+profile
+ if(mode==='planning'&&!guide.includes(analysisPrompt))guide+='\n'+analysisPrompt
+ return guide.includes(artPolicy)?guide:artPolicy+'\n'+guide
+}
