@@ -33,3 +33,14 @@
 .usage .quota b,.usage .quota>div>strong{color:#ffcf88}
 .usage .quota progress{display:block;width:100%;height:10px;margin:6px 0;accent-color:#84dfb9}
 .usage .quota small{color:#bfdad4}
+
+.usage-tabs{flex-wrap:wrap}
+.sheet .usage-tabs button{flex:1 0 90px}
+.usage-detail,.pipeline,.pipeline>div{min-width:0;overflow-wrap:anywhere}
+.usage .pipeline{display:grid;gap:10px;background:#203e36;border:1px solid #466357;border-radius:12px;padding:14px}
+.usage .pipeline small{display:block;margin-top:4px;color:#c3dfd8}
+.usage .pipeline>strong,.usage .pipeline>div>strong{color:#ffcf88}
+.usage .pipeline summary{font-size:14px;padding:8px 0}
+.usage .pipeline .usage-detail{margin-top:8px}
+.usage summary>span>small{line-height:1.4}
+@media(max-width:545px){.sheet .usage-tabs{display:grid;grid-template-columns:1fr 1fr}}

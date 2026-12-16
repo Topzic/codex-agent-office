@@ -64,6 +64,17 @@ Rowan recommends one independent reviewer for small implementation plans. That r
 
 Open **Settings → Token usage** to read the signed-in Codex account's reported limits and reset times. Use **Refresh** to check again. Availability varies by sign-in. Project filters apply to recorded task usage. Cached input is already included in input.
 
+### Action Inbox and review recovery
+
+Turn on **Settings → Plugins → Action Inbox** to see pending plan approvals, blocked assignments, playtests, paused work and audio reviews across projects. It starts off. Choose a project or category and open a row to jump to its assignment or audio batch. Returning keeps the filters. Opening an item never starts work.
+
+When a review stops, open the saved assignment in Manager. **Resume missing checks** appears when a completed check still matches the approved work, its dependencies and the available evidence. **Run full review** requests a fresh pass. Changed evidence requires fresh checks. A saved check cannot grant final approval.
+
+For a known audio brief, enable Audio production and use **Manager → Quick audio plan** to prepare 1–12 private previews without a planning call. Approving the draft starts production and consumes Codex usage.
+
+**Settings → Token usage → Pipeline** breaks usage down by stage and shows command counts, review reuse and the two-task Action Inbox comparison. Repeated commands may be necessary. The comparison measures uncached input plus output and includes a stopped consultation in the earlier run. It measures one run per task and version.
+
+
 ## Guided task recovery
 
 Open an implementation plan in Manager to check its files and see who needs to act next. If another assignment holds a file, open that assignment and review the saved work. **Return to previous task** brings you back with your draft intact. **Check again** rechecks readiness without starting work or spending Codex tokens. Expand the details to inspect affected files, or use **Ask Rowan for help** to investigate. Sending a question uses Codex.

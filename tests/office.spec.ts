@@ -145,6 +145,20 @@ test('full manager and office walkthrough',async({page})=>{
    for(const total of ['8,400','7,000','1,400','2,100'])await expect(dialog.locator('.usage')).toContainText(total)
    expect(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth)).toBe(true)
    await snap(shot)
+   await dialog.getByRole('button',{name:'Pipeline',exact:true}).click()
+   const pipeline=dialog.getByRole('region',{name:'Pipeline activity'})
+   await expect(pipeline).toContainText('Usage by stage')
+   const benchmark=pipeline.locator('summary').filter({hasText:'Action Inbox · Live comparison'})
+   if(await benchmark.count()){
+     await benchmark.click()
+     await expect(pipeline).toContainText('Combined uncached input and output')
+   }
+   const group=dialog.locator('.usage > div > details').filter({hasText:'Planning'}).first()
+   await group.locator('summary').click()
+   await expect(group).toContainText('Attempt 1')
+   await expect(group).toContainText('uncached')
+   expect(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth)).toBe(true)
+   await dialog.getByRole('button',{name:'People',exact:true}).click()
  }
  await click('Close')
  await click('Night')
