@@ -21,6 +21,12 @@ export function checkAudio(db:Store,p:Project,t:RecordTask,plan:Plan){
 }
 type Office={db:Store;jobs:Map<string,{project:string}>}
 export function inspectImplementation(work:Office,t:RecordTask,p:Project,plan:Plan){
+ const stop=t.log.findLast(e=>e.by==='Office'||e.by==='Director')
+ const marker=' stopped before applying edits. Scope review needed for '
+ if(t.status==='blocked'&&stop?.by==='Office'&&stop.text.includes(marker)){
+   const files=stop.text.split(marker)[1].split(', ')
+   throw new Stop({code:'writer-scope',title:'The writer needs a revised plan',why:'The writer reported missing edit permissions for '+files.join(', ')+'. No edits were applied.',next:'Review the requested files below. Edit and save the plan or ask Rowan to revise it before starting again.',detail:stop.text,files,related:[],actions:['help']})
+ }
  const all=work.db.tasks()
  const peers=all.filter(x=>x.project===p.id&&x.id!==t.id)
  const active=peers.filter(x=>work.jobs.has(x.id)||running(x.status))

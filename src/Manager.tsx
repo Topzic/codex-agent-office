@@ -91,6 +91,12 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
   <div className="bubble">{t.request}</div>
   <strong className="state">{displayStatus(t)} {t.active.join(' · ')} {plan&&' · Plan '+t.plans.length}</strong>
   <PlanProgress t={t} tasks={tasks} check={check} recover={recover}/>
+  {canEdit&&t.status==='blocked'&&t.log.findLast(e=>e.by==='Office')?.text.includes(' stopped before applying edits.')&&<section className="playtest">
+    <strong>Writer stopped before editing</strong>
+    <div>{t.log.findLast(e=>plan?.agents.includes(e.by))?.text.slice(0,900)}</div>
+    <small>Restarting repeats the same assignment. Edit the plan below or have Rowan review the findings first. A new draft requires your approval.</small>
+    <button disabled={pending||changed} onClick={()=>act('revise',{feedback:comment.trim()||'Recheck the blocked writer reports and correct the plan and file list to address the cause. Preserve the original objective.'})}>Revise with writer findings · uses Codex</button>
+  </section>}
   {t.canRestoreReview&&<section className="playtest">
    <strong>Review your saved changes</strong>
    <small>Return to the previous implementation if it still matches the files. No edits or AI usage.</small>
@@ -103,10 +109,10 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
   {t.productionBatch&&<button className="primary" onClick={()=>audition(t.productionBatch!)}>Listen at the sound desk</button>}
   {t.directorApproved&&<section className="playtest"><strong>✓ Task complete</strong><span>You approved this work. Files remain uncommitted.{!t.verified?' Release checks are separate.':''}</span><button onClick={back}>Back to assignments</button></section>}
   {local||held?<section className="playtest">
-    <strong>{held?'Review on hold · Your decision':'Review passed'}</strong>
+    <strong>{held?'Review on hold · Your decision':t.status==='implemented'?'Ready for your playtest':'Review passed'}</strong>
     {held&&<div><strong>{blocker(t)?.title}</strong>{blocker(t)?.why}<small>Saved changes · Review the open checks below. Approval completes local work only.</small></div>}
     {held&&<details><summary>Review findings and outstanding checks</summary><Markdown text={t.summary}/></details>}
-    <div>Try the changes, then approve or send feedback to {plan?.agents[0]}. Approval completes this task immediately without a commit or release.</div>
+    <div>Try the changes, then approve or send feedback to {plan?.agents[0]}. Approval completes this task without another review, commit or release.</div>
     {playNotes(t).length>0&&<details><summary>Saved playtest notes</summary><div>{playNotes(t).join('\n')}</div></details>}
     <label className="column">Playtest feedback<textarea rows={3} maxLength={12000} value={held?evidence:comment} onChange={e=>held?setEvidence(e.target.value):write(e.target.value)} placeholder="Optional for approval. Describe what to change for a revision."/></label>
     <div className="row">
@@ -203,6 +209,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     {edited.kind==='implementation'&&edited.agents.length===1&&<label>Combine review and testing
       <input type="checkbox" checked={!!edited.combined} onChange={e=>edit({...edited,combined:e.target.checked||undefined})}/>
     </label>}
+    {edited.kind==='implementation'&&!changed&&t.log.findLast(e=>e.by==='Rowan'&&/^(One reviewer for code|Separate code and test)/.test(e.text))&&<small>Rowan’s recommendation · {t.log.findLast(e=>e.by==='Rowan'&&/^(One reviewer for code|Separate code and test)/.test(e.text))?.text}</small>}
     <small>{edited.discovery?'Choose one researcher. Rowan summarizes the findings without independent reviews or verified XP.':
       !reviewers.length?'Leave one specialist free for review.':
       edited.combined?reviewers[0]+' independently reviews the changes and runs tests in one session. Pinewater creates the summary locally, saving a separate call to Rowan.':
