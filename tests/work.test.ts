@@ -490,3 +490,82 @@ test('model overrides follow the project and speaker across planning, execution 
  await f.draft(research,'beta')
  assert.equal(f.calls.at(-1)?.model,undefined)
 })
+test('director can accept held work locally without AI or release approval',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),pass,reject,'Outstanding playtest')
+ const t=await f.done(f.action('approve',draft))
+ const count=f.calls.length
+ assert.throws(()=>f.action('finishTask',t))
+ const done=f.action('finishTask',t,{feedback:'Played locally',acceptOutstanding:true})
+ assert.equal(done.status,'completed')
+ assert.equal(done.verified,false)
+ assert.equal(done.summary,'Outstanding playtest')
+ assert.equal(f.calls.length,count)
+})
+
+test('empty revisions return to the saved decision without certifying checks',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),pass,pass,summary)
+ const first=await f.done(f.action('approve',draft))
+ f.scripts.push(answer([]))
+ const next=await f.done(f.action('requestFix',first,{feedback:'Check again'}))
+ assert.equal(next.patch,first.patch)
+ assert.equal(next.status,'blocked')
+ assert.equal(next.verified,false)
+ assert.ok(next.receipt)
+ assert.throws(()=>f.action('finishTask',next))
+ assert.equal(f.action('finishTask',next,{acceptOutstanding:true}).status,'completed')
+})
+
+test('a saved sound integration can branch into private previews without losing edits',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),pass,pass,summary)
+ const t=await f.done(f.action('approve',draft))
+ t.audio={batch:'original',clips:[]}
+ f.db.put('projects',f.db.projects().map(p=>({...p,preset:'game'})))
+ f.db.save(t)
+ f.db.put('sounds:alpha:enabled',true)
+ const feedback='Create new sounds for a successful catch'
+ assert.throws(()=>f.action('requestFix',t,{feedback}),/New sound previews/)
+ const child=f.action('soundFollowup',t,{feedback})
+ assert.equal(planOf(child)?.kind,'audio')
+ assert.equal(child.status,'draft')
+ assert.equal(f.action('soundFollowup',t,{feedback}).id,child.id)
+ assert.equal(f.db.task(t.id).patch,t.patch)
+ assert.equal(child.audio,undefined)
+})
+
+test('task help checks the project, saves a diagnosis and applies only an exact reviewed app fix',async()=>{
+ using f=fixture()
+ const {conversation}=await import('../server/conversation.ts')
+ const {repair}=await import('../server/repair.ts')
+ const {mkdtempSync}=await import('node:fs')
+ const t=await f.draft()
+ const ask={project:'alpha',taskId:t.id,question:'Why is this stuck?'}
+ await assert.rejects(conversation(f.work,{...ask,project:'beta'},new AbortController()))
+ f.scripts.push('Review the panel.')
+ await conversation(f.work,ask,new AbortController())
+ const task=f.db.task(t.id)
+ assert.equal(task.log.at(-1)?.by,'Rowan help')
+ const root=mkdtempSync(join(f.root,'mock-office-'))
+ for(const d of ['server','tests','src'])mkdirSync(join(root,d))
+ const file=join(root,'src','panel.ts')
+ writeFileSync(file,'const ready=false')
+ const b={id:t.id,project:t.project,revision:task.revision}
+ const run=(opts={})=>repair(f.work,{...b,...opts},new AbortController(),root)
+ const result=JSON.stringify({report:'Fixed visibility',edits:[{path:'src/panel.ts',changes:[{before:'false',after:'true'}]}]})
+ f.scripts.push(result,result)
+ const a=await run() as any
+ const apply={op:'applyOfficeFix',proposal:a.id,patch:a.patch,confirm:true}
+ await assert.rejects(run({...apply,patch:'different'}))
+ writeFileSync(file,'const ready=false // local')
+ await assert.rejects(run(apply))
+ assert.equal(readFileSync(file,'utf8'),'const ready=false // local')
+ const current=await run() as any
+ await run({...apply,proposal:current.id,patch:current.patch})
+ assert.equal(readFileSync(file,'utf8'),'const ready=true // local')
+ await assert.rejects(run(apply))
+})

@@ -1,5 +1,7 @@
 import {attachment,audioBrief,prepare,transfer} from './audioTransfer.ts'
-import {cleanAudio} from './changes.ts'
+import {sounds} from './sounds.ts'
+import {wantsNewAudio} from '../src/domain.ts'
+import {cleanAudio,captureContinuation,checkPendingAssets} from './changes.ts'
 import {needsResults,savedQA,playtest,playNotes,reviewReady} from '../src/blockers.ts'
 import {visible} from './visible.ts'
 import {unityStatus} from './unityStatus.ts'
@@ -10,7 +12,7 @@ import {type Plan,type Project,running,planOf,writerCredit,recommendations,valid
 import {teamFor} from '../src/roles.ts'
 import {Store,publicTask,type RecordTask} from './store.ts'
 import {analysisPrompt,artPolicy,instructions,discover} from './team.ts'
-import {applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,type Edit} from './changes.ts'
+import {applyChanges,applyRevision,captureRevision,commitReviewed,diff,type Edit} from './changes.ts'
 import {expandEdits} from './targeted.ts'
 import {writerBrief,reviewBrief,notes} from './handoff.ts'
 import {codex,structured,type Run} from './codex.ts'
@@ -23,7 +25,7 @@ export function text(s:unknown,max=30000){
 export const profiles=(db:Store,id:string)=>join(db.dir,'profiles',id)
 const add=(t:RecordTask,by:string,message:string,details?:Pick<RecordTask['log'][number],'employee'|'usage'>)=>
  t.log.push({at:Date.now(),by,text:message,...details})
-const safePlan=(p:Plan):Plan=>({body:text(p.body),kind:p.kind,agents:p.agents,files:p.files,...(p.discovery===true?{discovery:true}:{}),...(p.combined===true?{combined:true}:{})})
+const safePlan=(p:Plan):Plan=>({body:text(p.body),kind:p.kind,...(p.kind==='audio'?{count:p.count,stable:p.stable===true}:{}),agents:p.agents,files:p.files,...(p.discovery===true?{discovery:true}:{}),...(p.combined===true?{combined:true}:{})})
 export class Work {
  db:Store
  emit:()=>void
@@ -43,6 +45,18 @@ export class Work {
    return this.persist(t)
  }
  jobs=new Map<string,{stop:AbortController;project:string}>()
+ restoreReview(t:RecordTask,p:Project,reason:string){
+   const previous=t.previous
+   if(!previous||t.receipt||planOf(t)?.kind!=='implementation')throw Error('No earlier implementation to restore.')
+   const patch=diff(p.root,previous)
+   checkPendingAssets(p.root,previous)
+   if(!patch||patch!==t.log.findLast(e=>e.by==='Earlier diff')?.text)throw Error('Earlier changes no longer match. Review the working files first.')
+   t.receipt=previous;t.previous=undefined;t.patch=patch;t.baseline=previous.baseline
+   t.status='blocked';t.active=[];t.verified=false
+   const earlier=t.log.findLast(e=>e.by==='Office'&&e.text.startsWith('Verification on hold'))
+   t.summary=reason+' The last saved implementation is available for your decision. No new edits or verification.'+(earlier?'\n\nEarlier checks\n'+earlier.text:'')
+   add(t,'Office',t.summary)
+ }
  constructor(db:Store,emit:()=>void,run:Run=codex){this.db=db;this.emit=emit;this.run=run}
  persist(t:RecordTask){
    t.revision++;this.db.save(t);this.emit()
@@ -69,7 +83,7 @@ export class Work {
      signal.throwIfAborted()
      return result
    }
-   const finish=planning?this.plan(t,p,ask):this.execute(t,p,ask,signal,evidence,image,correction)
+   const finish=planning?this.plan(t,p,ask):planOf(t)?.kind==='audio'?this.produce(t,p,controller):this.execute(t,p,ask,signal,evidence,image,correction)
    finish.catch(e=>{
      if(signal.aborted)return
      controller.abort()
@@ -78,12 +92,25 @@ export class Work {
    }).finally(()=>{this.jobs.delete(t.id);this.emit()})
    return snapshot
  }
+ async produce(t:RecordTask,p:Project,controller:AbortController){
+   const plan=planOf(t)!
+   const studio=await sounds(this,{mode:'render',project:p.id,designer:true,brief:plan.body,stable:plan.stable},controller,{id:t.id,count:plan.count!})
+   controller.signal.throwIfAborted()
+   if(typeof studio==='string')throw Error('Missing audio batch.')
+   const batch=studio.batches[0]
+   t.productionBatch=batch.id
+   t.status='completed';t.active=[];t.finished=Date.now()
+   t.summary=plan.agents[0]+' produced '+batch.clips.length+' previews. Open Audio production to audition and approve the batch. No game files changed.'
+   add(t,plan.agents[0],t.summary)
+   this.persist(t)
+ }
  async plan(t:RecordTask,p:Project,ask:(name:string,q:string)=>Promise<string>){
    const specialists=teamFor(p).slice(1)
    const source=t.option!==undefined&&t.parent?this.db.task(t.parent):undefined
    if(source&&(source.project!==p.id||!recommendations(source)[t.option!]))throw Error('Research source unavailable.')
    const raw=await ask('Rowan',[
      'Do manager planning only. No specialist work yet. Respond with ONLY a JSON object { "kind":"research" or "implementation", "body":"...", "agents":["exact first name"], "files":["path"] }. For informational questions choose research with zero files. For requested edits list exact allowed relative text files, no globs or deletes. Name the minimum necessary specialists. Include objectives, recommendations, alternatives, assignments, files, dependencies, risks, acceptance and tests. Be concise. Omit project inventories, long extracts and repeated background. Separate locally runnable checks from checks requiring an external handoff. Implementation always includes QA and independent review. If blocked describe what is missing in the plan.',
+     this.db.get('sounds:'+p.id+':enabled',false)&&specialists.some(r=>r.department==='Audio')?'For a request to produce, render, audition or continue a batch of sound effects, including bringing previews for approval, choose kind "audio" instead of research. Assign only the Audio specialist, files [], count 1 to 12, and body as a self-contained production brief under 1600 characters including cue names, variations and style. Pinewater renders private previews after approval. Never promise Unity changes in this step. Larger requests start with one batch.':'',
      'For requests to discover or rank potential improvements, choose research with "discovery":true and exactly one researcher. Rowan synthesizes the findings without independent review. For other research keep both checks.',
      'One employee per department. Assign each person at most once. Keep the Quality reviewer free for automatic checks unless the director requests a review as the main task. Leave at least one unassigned specialist for independent verification. The first assigned person is the writer for implementation.',
      'Available staff: '+specialists.map(r=>r.name+'='+r.role+' ('+r.specialties.join(', ')+(r.avatar?' — '+r.description.slice(0,300):'')+')').join('\n'),
@@ -98,8 +125,14 @@ export class Work {
    const plan=safePlan(structured(raw))
    // A generated plan can never opt itself into a reduced review.
    delete plan.combined
+   if(plan.kind==='audio'){
+     plan.stable=false
+     const artist=specialists.find(r=>r.department==='Audio')
+     if(!artist||!this.db.get('sounds:'+p.id+':enabled',false))throw Error('Enable Audio production and add an audio designer.')
+     plan.agents=[artist.name]
+   }
    validatePlan(plan,specialists.map(a=>a.name))
-   if(!reviewersFor(plan,teamFor(p)).length)throw Error('Leave a team member available for independent review.')
+   if(plan.kind!=='audio'&&!reviewersFor(plan,teamFor(p)).length)throw Error('Leave a team member available for independent review.')
    if((source||t.audio)&&plan.kind!=='implementation')throw Error('Ask Rowan to specify implementation files and a writer.')
    t.plans.push(plan);t.status='draft';t.active=[]
    add(t,'Rowan','Plan '+t.plans.length+' ready for review.');this.persist(t)
@@ -119,7 +152,7 @@ export class Work {
        t.active=[name];this.persist(t)
        const raw=await ask(name,[brief,'Earlier specialist reports: '+notes(reports),
          'Work within this plan only. Cite sources and concrete evidence. Keep the report concise, prioritizing changes, checks and outstanding risks. Respond ONLY in JSON: {"report":"your report","blocked":false,"edits":[]}. If more scope or permissions are needed set blocked true.',
-         writer?writerBrief(t.baseline!):'Read-only research and recommendations only. Never return edits.'
+         writer?writerBrief(t.baseline!)+(t.priorWork?' Existing working edits match earlier director-approved work. Preserve those features. Only propose changes in the current plan.':''):'Read-only research and recommendations only. Never return edits.'
        ].join('\n'))
        const answer=structured(raw)
        const report=text(answer.report,200000)
@@ -133,19 +166,28 @@ export class Work {
        if(answer.blocked===true)throw Error(name+' stopped before applying edits. See the specialist report for outstanding requirements. No edits from this attempt were applied.')
        if(answer.blocked!==false)throw Error(name+' did not return a valid implementation decision. No edits from this attempt were applied.')
        if(!Array.isArray(answer.edits)||(!writer&&answer.edits.length))throw Error('Unapproved write request refused.')
-       if(writer)edits.push(...expandEdits(t.baseline!,answer.edits))
+       if(writer&&(!t.previous||answer.edits.length))edits.push(...expandEdits(t.baseline!,answer.edits))
      }
      signal.throwIfAborted()
+     if(t.previous&&t.baseline&&!edits.length){
+       this.restoreReview(t,p,'The writer returned no changes.')
+       this.persist(t)
+       return
+     }
      if(t.baseline){
-       const apply=()=>t.previous?applyRevision(p.root,t.previous,t.baseline!,edits):applyChanges(p.root,t.baseline!,edits)
+       const prior=t.previous??t.priorWork
+       const apply=()=>prior?applyRevision(p.root,prior,t.baseline!,edits):applyChanges(p.root,t.baseline!,edits)
+       if(t.priorWork)checkPendingAssets(p.root,t.priorWork)
        if(t.audio&&!t.previous){
          const files=prepare(this.db,p,t.audio)
          cleanAudio(p.root,files.map(f=>f.path))
-         t.receipt=transfer(p.root,files,apply)
+         const added=transfer(p.root,files,apply)
+         t.receipt={...added,assets:[...(t.priorWork?.assets??[]),...added.assets]}
        }else{
          t.receipt=apply()
-         if(t.previous?.assets)t.receipt.assets=t.previous.assets
+         if(prior?.assets)t.receipt.assets=prior.assets
        }
+       t.priorWork=undefined
        t.writers=[...new Set([...(t.writers??[]),plan.agents[0]])]
        t.previous=undefined
        t.patch=t.receipt.assets?diff(p.root,t.receipt):t.receipt.patch
@@ -297,17 +339,44 @@ export class Work {
    }
    if(b.revision!==t.revision)throw Error('This record has changed. Reload the latest revision.')
    if(this.jobs.has(t.id))throw Error('Wait for this process to finish stopping.')
+   if(op==='restoreReview'){
+     allowed('blocked')
+     this.restoreReview(t,p,'Revision stopped.')
+     return this.persist(t)
+   }
+   if(op==='soundFollowup'){
+     allowed('implemented','decision','blocked')
+     if(!t.audio||!t.receipt||!t.patch)throw Error('Open a saved audio implementation first.')
+     const feedback=text(b.feedback,1200)
+     const artist=teamFor(p).find(r=>r.department==='Audio')
+     if(!artist||!this.db.get('sounds:'+p.id+':enabled',false))throw Error('Enable Audio production and select an audio designer.')
+     const request='New sound previews · '+feedback
+     const old=this.db.tasks(p.id).find(x=>x.parent===t.id&&x.request===request&&!x.trashed&&!['cancelled','rejected'].includes(x.status))
+     if(old)return publicTask(old)
+     const draft:Plan={kind:'audio',body:'Produce three distinct private variations for audition. Preserve the current implementation. No Unity edits. '+feedback,files:[],count:3,stable:false,agents:[artist.name]}
+     const child:RecordTask={id:randomUUID(),project:p.id,parent:t.id,request,created:Date.now(),updated:Date.now(),status:'draft',active:[],plans:[draft],revision:0,log:[],tags:[],pin:false,favorite:false}
+     add(child,'Director',request)
+     return this.persist(child)
+   }
    if(op==='finishTask'||op==='requestFix'){
-     allowed('implemented','decision')
+     const override=t.status==='blocked'
+     allowed('implemented','decision','blocked')
+     if(override&&(!t.summary||this.jobs.has(t.id)))throw Error('Wait for a review report before deciding.')
+     if(override&&op==='finishTask'&&b.acceptOutstanding!==true)throw Error('Confirm the outstanding review checks before finishing.')
      if(!plan||plan.kind!=='implementation'||!t.receipt||!t.patch||t.patch!==diff(p.root,t.receipt))throw Error('The reviewed files changed. Review the current changes first.')
      if(op==='finishTask'){
        if(b.feedback!==undefined)add(t,'Playtest',text(b.feedback,12000))
+       if(override){
+         t.verified=false
+         add(t,'Director','Accepted local work with unresolved review checks. No release approval.')
+       }
        t.directorApproved=true
        add(t,'Director','Approved and completed. Changes remain local and uncommitted.'+(t.verified?'':' Release checks remain separate.'))
        t.status='completed';t.finished=Date.now()
        return this.persist(t)
      }
      const feedback=text(b.feedback,12000)
+     if(t.audio&&wantsNewAudio(feedback)&&!b.codeOnly)throw Error('Choose New sound previews or confirm a code-only revision.')
      if([...this.jobs.values()].some(j=>j.project===p.id)||this.db.tasks().some(a=>a.id!==t.id&&running(a.status)&&planOf(a)?.kind==='implementation'))throw Error('Wait for other project work to finish.')
      t.baseline=captureRevision(p.root,t.receipt,plan.files)
      t.previous=t.receipt
@@ -386,7 +455,12 @@ export class Work {
      }
      if(t.option!==undefined&&candidate.kind!=='implementation')throw Error('This feature requires an implementation plan.')
      validatePlan(candidate,teamFor(p).slice(1).map(r=>r.name))
-     if(!reviewersFor(candidate,teamFor(p)).length)throw Error('Leave a team member available for independent review.')
+     if(candidate.kind==='audio'){
+       if(!this.db.get('sounds:'+p.id+':enabled',false)||teamFor(p).find(r=>r.department==='Audio')?.name!==candidate.agents[0])throw Error('Enable Audio production and select the current audio designer.')
+       if(t.previous||t.baseline||t.productionBatch)throw Error('Use a fresh production task.')
+       if(op==='approve'&&[...this.jobs.values()].some(job=>job.project===p.id))throw Error('Wait for active project work to finish.')
+     }
+     if(candidate.kind!=='audio'&&!reviewersFor(candidate,teamFor(p)).length)throw Error('Leave a team member available for independent review.')
      if(op==='savePlan'){
        t.plans.push(candidate);t.status='draft';add(t,'Director','Edited plan '+t.plans.length+'. Previous approval invalidated.')
      }else{
@@ -394,7 +468,18 @@ export class Work {
        if(candidate.kind==='implementation'){
          if([...this.jobs.values()].some(j=>j.project===p.id))throw Error('Wait for other project work to finish.')
          if(this.db.tasks().some(a=>a.id!==t.id&&running(a.status)&&planOf(a)?.kind==='implementation'))throw Error('Another writer is active.')
-         t.baseline=t.previous?captureRevision(p.root,t.previous,candidate.files):capture(p.root,candidate.files)
+         if(t.previous)t.baseline=captureRevision(p.root,t.previous,candidate.files)
+         else{
+           const accepted=this.db.tasks(p.id).filter(x=>x.id!==t.id&&x.status==='completed'&&x.directorApproved&&!x.commit&&x.receipt&&x.patch)
+           const result=captureContinuation(p.root,candidate.files,accepted.map(x=>x.receipt!))
+           t.baseline=result.baseline
+           t.priorWork=result.base
+           if(result.base){
+             const writers=accepted.filter(x=>result.sources.includes(x.receipt!)).flatMap(x=>x.writers??[])
+             t.writers=[...new Set([...writers,...(t.writers??[])])]
+             add(t,'Office','Verified prior locally approved edits in '+result.base.edits.length+' shared files. Review includes those edits and associated assets. Commit approval remains separate.')
+           }
+         }
        }else{
          if(t.previous)throw Error('Keep the original changed paths in the revision, or open a separate research request.')
          t.baseline=undefined

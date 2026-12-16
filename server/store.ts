@@ -5,8 +5,10 @@ import {randomUUID} from 'node:crypto'
 import {running,type Project,type Task} from '../src/domain.ts'
 import type {Baseline,Receipt} from './changes.ts'
 
-export type RecordTask=Task&{baseline?:Baseline;receipt?:Receipt;previous?:Receipt}
-export function publicTask({baseline,receipt,previous,...task}:RecordTask){return task}
+export type RecordTask=Task&{priorWork?:Receipt;baseline?:Baseline;receipt?:Receipt;previous?:Receipt}
+export function publicTask({priorWork,baseline,receipt,previous,...task}:RecordTask){
+ return previous&&!receipt&&task.status==='blocked'?{...task,canRestoreReview:true}:task
+}
 
 export class Store {
  db:DatabaseSync

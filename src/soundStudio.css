@@ -7,3 +7,12 @@
 .sound-take details{grid-column:1/-1;min-width:0}
 .sheet .sound-take label{min-height:40px;padding:6px}
 .sound-studio details[open]{display:grid;gap:6px}
+
+.take-choice,.take-bulk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;grid-column:1/-1}
+.take-bulk{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sound-take:has(.take-choice)>button{grid-column:1/-1}
+.sound-studio .take-choice button{min-height:40px;padding:6px 2px}
+.take-choice button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#ffd18a17}
+.sound-studio .sound-results{display:grid;gap:6px;max-height:32vh;overflow:auto;overflow-wrap:anywhere}
+.sound-studio .sound-results[aria-label]:empty::after{content:"No matching batches"}
+.sound-studio input[type=search]{width:100%;min-width:0}

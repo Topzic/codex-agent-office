@@ -58,7 +58,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const roles=useMemo(()=>current?teamFor(current):rolesFor('general'),[current?.preset,JSON.stringify(current?.team)])
  const teamName=current?.team?.mode==='custom'?'Custom team':(current?.team?.mode??current?.preset)==='game'?'Game studio':'Core team'
  const tasks=state.tasks.filter(t=>t.project===state.current)
- const player=useVoices(state.current,roles,tasks,panel==='Talk to Rowan'||panel==='Plugins'||panel==='Staff voices'||panel==='Office setup')
+ const player=useVoices(state.current,roles,tasks,panel==='Task help'||panel==='Talk to Rowan'||panel==='Plugins'||panel==='Staff voices'||panel==='Office setup')
  const music=useDeskMusic(player.quiet)
  const [mic,setMic]=useState(()=>localStorage.getItem('office.mic')==='true'||(localStorage.getItem('office.mic')===null&&!!localStorage.getItem('pinewater.voices.v1')))
  const [detail,setDetail]=useState<PluginPage>()
@@ -66,6 +66,8 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const page=setup?detail:panel
  useEffect(()=>{if(localStorage.getItem('office.mic')===null)localStorage.setItem('office.mic',String(mic))},[mic])
  const ambience=useAmbience({weather:view.weather,working:tasks.some(t=>running(t.status)),quiet:player.quiet,settings:page==='Office ambience'})
+ const [soundBatch,setSoundBatch]=useState('')
+ useEffect(()=>{if(panel!=='Audio production')setSoundBatch('')},[panel])
  const enabled={'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
  function choosePlugin(name:PluginPage){
    if(setup){setDetail(name);dialog.current?.scrollTo(0,0)}
@@ -90,7 +92,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
  const list=<PluginList project={!!current} pending={state.soundDesk?.pending??0} choose={choosePlugin} enabled={enabled} toggle={togglePlugin}/>
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
-   {page==='Audio production'&&current&&<SoundStudio tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
+   {page==='Audio production'&&current&&<SoundStudio initial={soundBatch} tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
    {page==='Dictation'&&<label>Enable dictation and voice chat<input type="checkbox" checked={mic} onChange={()=>togglePlugin('Dictation')}/></label>}
    {(page==='Staff voices'||page==='Dictation')&&<Plugins key={page} page={page} action={action} roles={roles} config={player.config} save={player.save}/>}
@@ -166,7 +168,7 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
      write('');await inspect(record)
    }catch{open('Manager')}finally{send(false)}
  }
- const compose=<Dictation mic={mic} talk={!panel?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
+ const compose=<Dictation help={!panel||panel==='Manager'?()=>open('Task help'):undefined} mic={mic} talk={!panel||panel==='Manager'?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
  const warning=error&&<button className="alert" role="alert" onClick={()=>fail('')}>{error} ×</button>
  return <div className={focus?'studio focus':'studio'}>
   <header>
@@ -216,8 +218,9 @@ function Dashboard({state,action,error,fail,stop}:{state:Snapshot;action:Action;
    </>}
    {panel&&['Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
+   {panel==='Task help'&&current&&<Talk key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
    {panel==='Talk to Rowan'&&current&&<Talk mic={mic} startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
-   {panel==='Manager'&&(task?<Assignment key={task.id+'-'+task.plans.length} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
+   {panel==='Manager'&&(task?<Assignment audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
       {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
       <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>

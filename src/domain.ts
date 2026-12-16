@@ -1,15 +1,20 @@
 import type {Preset,Role,TeamConfig} from './roles.ts'
 export type Project={team?:TeamConfig;models?:Record<string,string>;id:string;name:string;root:string;preset:Preset;profile:string}
-export type Plan={combined?:boolean;discovery?:boolean;body:string;kind:'research'|'implementation';agents:string[];files:string[]}
+export type Plan={combined?:boolean;discovery?:boolean;body:string;kind:'research'|'implementation'|'audio';stable?:boolean;count?:number;agents:string[];files:string[]}
 export type Status='planning'|'draft'|'deferred'|'rejected'|'cancelled'|'working'|'reviewing'|'paused'|'blocked'|'implemented'|'decision'|'completed'
 export type TokenUsage={input?:number;cached?:number;output?:number}
 export type Entry={frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
 export type Task={
+ canRestoreReview?:boolean
+ productionBatch?:string
  trashed?:boolean
  audio?:{batch:string;clips:{file:string;hash:string;path:string}[]}
  id:string;project:string;request:string;status:Status;created:number;updated:number;revision:number
  plans:Plan[];log:Entry[];active:string[];tags:string[];pin:boolean;favorite:boolean;parent?:string;option?:number;writers?:string[]
  directorApproved?:boolean;summary?:string;patch?:string;commit?:string;verified?:boolean;finished?:number;image?:string
+}
+export function wantsNewAudio(message:string){
+ return /\b(?:create|produce|generate|design|render|make|record|new|replacement)\b.{0,80}\b(?:sounds?|audio|sfx|clips?|wavs?)\b/i.test(message)
 }
 export type Snapshot={soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
 export const running=(s:Status)=>['working','planning','reviewing'].includes(s)
@@ -24,9 +29,10 @@ export function reviewersFor(p:Plan,team:Role[]){
 }
 export const awarded=(t:Task)=>t.status==='completed'&&t.verified===true
 export function validatePlan(plan:Plan,names:string[]){
- if(!plan||!['research','implementation'].includes(plan.kind)||typeof plan.body!=='string'||!plan.body.trim())throw Error('Write a plan and choose its type.')
+ if(!plan||!['research','implementation','audio'].includes(plan.kind)||typeof plan.body!=='string'||!plan.body.trim())throw Error('Write a plan and choose its type.')
  if(!Array.isArray(plan.agents)||!plan.agents.length||!plan.agents.every(a=>names.includes(a))||new Set(plan.agents).size!==plan.agents.length)throw Error('Select distinct specialists from the team.')
  if(!Array.isArray(plan.files)||plan.files.some(p=>typeof p!=='string'||!p.trim()))throw Error('Provide exact file names.')
+ if(plan.kind==='audio'&&(plan.files.length||plan.agents.length!==1||plan.body.length>1600||!Number.isInteger(plan.count)||plan.count!<1||plan.count!>12))throw Error('Audio production needs one designer, 1–12 clips, a brief up to 1600 characters and no project edits.')
  if(plan.combined&&(plan.kind!=='implementation'||plan.agents.length!==1))throw Error('Combined review requires one implementation writer.')
  if(plan.discovery&&(plan.kind!=='research'||plan.agents.length!==1))throw Error('Discovery needs exactly one researcher.')
  if(plan.kind==='research'&&plan.files.length)throw Error('Research cannot write files.')

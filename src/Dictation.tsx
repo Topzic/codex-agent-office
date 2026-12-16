@@ -1,6 +1,6 @@
 import {localSpeech} from './localSpeech'
 import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {ArrowUp,Mic,Square,AudioLines} from 'lucide-react'
+import {LifeBuoy,ArrowUp,Mic,Square,AudioLines} from 'lucide-react'
 import './dictation.css'
 
 type Recognition={
@@ -29,6 +29,7 @@ type Props={
   draft:string
   write:Dispatch<SetStateAction<string>>
   submit:()=>void
+  help?:()=>void
   talk?:()=>void
   startListening?:boolean
   chat?:boolean
@@ -36,7 +37,7 @@ type Props={
   direct?:(text:string)=>void
 }
 
-export default function Dictation({mic,current,sending,draft,write,submit,chat,recording,direct,talk,startListening}:Props){
+export default function Dictation({mic,current,sending,draft,write,submit,chat,recording,direct,talk,help,startListening}:Props){
   const input=useRef<HTMLInputElement>(null)
   const active=useRef<Pick<Recognition,'stop'|'abort'>|null>(null)
   const [status,setStatus]=useState('')
@@ -139,6 +140,7 @@ export default function Dictation({mic,current,sending,draft,write,submit,chat,r
   }
   return <form className="dictation" onSubmit={e=>{e.preventDefault();if(!sending&&!active.current)submit()}}>
     <input ref={input} aria-label={chat?'Question for Rowan':'Director request'} disabled={chat&&(sending||listening)} placeholder={chat?'Ask Rowan…':current?'Ask your manager anything…':'Add a project to start planning…'} value={draft} onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}/>
+    {help&&current&&<button className="dictate" type="button" title="Ask Rowan for task help" aria-label="Ask Rowan for task help" disabled={listening||sending} onClick={help}><LifeBuoy size={19}/></button>}
     {mic&&current&&talk&&<button className="dictate speak-rowan" type="button" aria-label="Speak to Rowan" title="Speak to Rowan without starting a plan" disabled={listening||sending} onClick={talk}>
       <AudioLines size={21}/>
     </button>}

@@ -147,6 +147,48 @@ export function capture(root:string,paths:string[]):Baseline{
   return captureFiles(root,paths,[])
 }
 
+// A previous task can authorize only its own unchanged text, never an
+// unrelated dirty path. Build a scoped receipt against the original Git base.
+export function captureContinuation(root:string,paths:string[],prior:Receipt[]){
+  try{return {baseline:capture(root,paths),base:undefined,sources:[] as Receipt[]}}
+  catch(error){
+    if(!(error instanceof Error)||!error.message.startsWith('Protected pending or ignored files.'))throw error
+    const owned=new Map<string,{edit:Edit,original:Snapshot,mode:number}>()
+    const sources:Receipt[]=[]
+    const assets=new Map<string,Asset>()
+    for(const source of prior){
+      const shared=source.edits.filter(e=>paths.includes(e.path)&&!owned.has(e.path))
+      if(!source.baseline.git||!shared.length)continue
+      try{
+        diff(root,source)
+        checkPendingAssets(root,source)
+      }catch{continue}
+      sources.push(source)
+      for(const edit of shared){
+        const i=source.baseline.files.findIndex(f=>f.path===edit.path)
+        owned.set(edit.path,{edit,original:source.baseline.files[i],mode:source.modes[i]})
+      }
+      for(const asset of source.assets??[])assets.set(asset.path,asset)
+    }
+    if(!owned.size)throw error
+    const edits=Array.from(owned.values(),v=>v.edit)
+    const baseline=captureFiles(root,paths,edits)
+    if(!baseline.git||sources.some(s=>s.baseline.git?.head!==baseline.git?.head||s.baseline.git?.branch!==baseline.git?.branch))throw error
+    const original={...baseline,files:baseline.files.map(f=>owned.get(f.path)?.original??f)}
+    const base:Receipt={baseline:original,edits,modes:baseline.files.map(f=>owned.get(f.path)?.mode??f.mode),patch:patchFor(original,edits)}
+    if(assets.size)base.assets=[...assets.values()]
+    diff(root,base)
+    return {baseline,base,sources}
+  }
+}
+
+export function checkPendingAssets(root:string,receipt:Receipt){
+  if(!receipt.assets?.length)return
+  const files=receipt.assets.map(a=>a.path)
+  if(git(root,['ls-files','-z','--',...files])||git(root,['check-ignore','-z','--stdin'],{input:files.join('\0')+'\0',optional:true}))
+    fail('Previous audio assets are staged, tracked or ignored. Review before continuing.')
+}
+
 export function captureRevision(root:string,previous:Receipt,paths:string[]):Baseline{
   diff(root,previous)
   const current=captureFiles(root,paths,previous.edits)
@@ -355,4 +397,41 @@ export function previewCommit(root:string,receipt:Receipt):string{
 
 export function commitReviewed(root:string,receipt:Receipt,message:string):string{
   return commit(root,receipt,message,false)
+}
+
+// A repair is a separate, explicitly reviewed diff against the current Office
+// sources, including local work. Never grant an app repair a game or data path.
+export function officeSources(root:string){
+ const files:Snapshot[]=[]
+ for(const dir of ['src','server','tests']){
+   const folder=join(root,dir)
+   if(lstatSync(folder).isSymbolicLink()||realpathSync.native(folder)!==folder)throw Error('Invalid source directory')
+   for(const file of readdirSync(folder)){
+     if(/^[\w.-]+\.(tsx?|css)$/.test(file))files.push(snapshot(root,dir+'/'+file))
+   }
+ }
+ return files
+}
+export function previewOffice(root:string,files:Snapshot[],input:Edit[]){
+ const paths=unique(input.map(e=>e.path))
+ if(paths.length>8)throw Error('Split the repair into smaller changes.')
+ const baseline={root,files:files.filter(f=>paths.includes(f.path)),git:repository(root,paths)}
+ const edits=planned(baseline,input)
+ if(!edits.length)throw Error('No change proposed.')
+ const patch=patchFor(baseline,edits)
+ if(patch.length>60000)throw Error('Request a smaller fix.')
+ return {baseline,edits,patch}
+}
+export function applyOffice(proposal:ReturnType<typeof previewOffice>){
+ const {baseline,edits,patch}=proposal
+ const root=baseline.root
+ if(patchFor(baseline,edits)!==patch)throw Error('Repair changed.')
+ for(const edit of edits){
+   if(!/^(src|server|tests)\/[\w.-]+\.(tsx?|css)$/.test(edit.path))throw Error('Invalid repair target')
+ }
+ // Every pre-existing local edit in this scope must still match the exact preview snapshot.
+ const originals=baseline.files.map(f=>({path:f.path,content:f.content!}))
+ verify(root,baseline,[],undefined,originals)
+ for(const edit of edits)write(root,baseline.files.find(f=>f.path===edit.path)!,edit)
+ verify(root,baseline,edits)
 }

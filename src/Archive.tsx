@@ -17,7 +17,7 @@ type Props = {
 }
 type NameOf = (task: Task) => string
 type Period = 'Weekly' | 'Monthly'
-const categories = ['All records','Completed','Research','Plans','Deferred','Rejected','Cancelled','Releases']
+const categories = ['All records','Completed','Research','Audio production','Plans','Deferred','Rejected','Cancelled','Releases']
 const statuses = ['Ready for your approval','Playtest received','Ready to playtest','planning','draft','working','reviewing','decision','blocked','paused','completed','deferred','cancelled','rejected']
 const unique = (items:string[])=>[...new Set(items)]
 const format = (at:number)=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
@@ -30,6 +30,7 @@ const agents = (task:Task)=>unique(task.plans.flatMap(p=>p.agents))
 const matchesCategory = (task:Task, category:string)=>{
   switch(category) {
     case 'All records': return true
+    case 'Audio production': return planOf(task)?.kind === 'audio'
     case 'Research': return planOf(task)?.kind === 'research'
     case 'Plans': return task.plans.length > 0
     case 'Releases': return task.tags.some(tag=>tag.toLowerCase()==='release')
@@ -43,7 +44,7 @@ function elapsed(t:Task) {
 }
 
 function describePlan(p:Plan) {
-  const mode=p.combined?'Combined review and testing · One independent reviewer · Local summary':p.discovery?'One researcher, then Rowan':'Two independent checks and Rowan’s report'
+  const mode=p.kind==='audio'?p.count+' private previews · Director audition':p.combined?'Combined review and testing · One independent reviewer · Local summary':p.discovery?'One researcher, then Rowan':'Two independent checks and Rowan’s report'
   return [p.kind, 'Team · '+p.agents.join(', '),mode,p.files.length ? 'Files · '+p.files.join(', ') : '', '',p.body].join('\n')
 }
 

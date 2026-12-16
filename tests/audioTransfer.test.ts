@@ -34,7 +34,7 @@ test('Unity handoff binds a single plan, applies only approved sounds and commit
      throw Error('End test after apply')
    }
    const draft=()=>service.command('soundPlan',{project,batch}) as Task
-   const id=draft().id
+   let id=draft().id
    assert.equal(draft().id,id)
    async function settle(){
      for(let i=0;i<200&&service.work.jobs.has(id);i++)await new Promise(r=>setTimeout(r,10))
@@ -59,7 +59,34 @@ test('Unity handoff binds a single plan, applies only approved sounds and commit
    writeFileSync(dest,'changed')
    assert.throws(()=>diff(root,result.receipt!),/audio changed/)
    writeFileSync(dest,data)
-   commitReviewed(root,result.receipt,'Integration')
-   assert.equal(git('ls-files').trim().split('\n').length,5)
+   const second=randomUUID()
+   const folder2=join(service.db.dir,'sounds',project,'approved',second)
+   mkdirSync(folder2)
+   writeFileSync(join(folder2,file),data)
+   const list=service.db.get<any[]>('sounds:'+project,[])
+   service.db.put('sounds:'+project,[...list,{...list[0],id:second,folder:folder2}])
+   let phase=0
+   service.work.run=async()=>{
+     if(++phase===1)return JSON.stringify(plan)
+     if(phase===2)return JSON.stringify({report:'Extended',blocked:false,edits:[{path:plan.files[0],changes:[{before:'class Cue {}',after:'class Cue { int next; }'}]}]})
+     throw Error('End test after apply')
+   }
+   id=(service.command('soundPlan',{project,batch:second}) as Task).id
+   const follow=await settle()
+   const start=()=>service.command('approve',{id,revision:follow.revision,plan})
+   assert.throws(start,/pending/)
+   result.status='completed';result.directorApproved=true
+   service.db.save(result)
+   writeFileSync(dest,'changed')
+   assert.throws(start,/pending/)
+   writeFileSync(dest,data)
+   start()
+   const final=await settle()
+   assert.ok(final.receipt,final.log.at(-1)?.text)
+   assert.equal(final.receipt.assets?.length,6)
+   assert.equal(service.db.task(result.id).status,'completed')
+   assert.deepEqual(readFileSync(dest),data)
+   commitReviewed(root,final.receipt,'Integration')
+   assert.equal(git('ls-files').trim().split('\n').length,7)
  }finally{service.db.close()}
 })

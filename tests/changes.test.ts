@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {existsSync,linkSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,previewCommit} from '../server/changes.ts'
+import {captureContinuation,applyChanges,applyRevision,capture,captureRevision,commitReviewed,diff,previewCommit} from '../server/changes.ts'
 
 function fixture(repo=false){
   const root=realpathSync.native(mkdtempSync(join(tmpdir(),'office-test-')))
@@ -176,4 +176,32 @@ test('revision accepts only unchanged owned dirty edits and clean extensions, st
   assert.equal(read('one.txt'),'updated\n')
   git('add','kept.txt')
   assert.throws(()=>captureRevision(root,receipt,scope),/staged scope/)
+})
+
+test('follow-ups reuse exact approved edits across plans without widening the writer scope',()=>{
+ const {root,write,read,git}=fixture(true)
+ for(const file of ['a.txt','b.txt','c.txt','mine.txt'])write(file,'original')
+ git('add','.');git('-c','user.name=Demo','-c','user.email=demo@example.invalid','commit','-qm','base')
+ const first=applyChanges(root,capture(root,['a.txt','b.txt']),[{path:'a.txt',content:'first'},{path:'b.txt',content:'outside'}])
+ const other=applyChanges(root,capture(root,['c.txt']),[{path:'c.txt',content:'other'}])
+ const paths=['a.txt','c.txt']
+ assert.throws(()=>captureContinuation(root,paths,[]),/pending/)
+ assert.throws(()=>captureContinuation(root,paths,[first]),/pending/)
+ write('mine.txt','personal')
+ assert.throws(()=>captureContinuation(root,[...paths,'mine.txt'],[first,other]),/pending/)
+ write('a.txt','changed manually')
+ assert.throws(()=>captureContinuation(root,paths,[first,other]),/pending/)
+ write('a.txt','first')
+ const {baseline,base}=captureContinuation(root,paths,[first,other])
+ assert.ok(base)
+ assert.throws(()=>applyRevision(root,base,baseline,[{path:'b.txt',content:'unapproved'}]),/Scope/)
+ write('a.txt','late change')
+ assert.throws(()=>applyRevision(root,base,baseline,[{path:'a.txt',content:'extended'}]),/outside/)
+ write('a.txt','first')
+ const receipt=applyRevision(root,base,baseline,[{path:'a.txt',content:'extended'}])
+ assert.match(diff(root,receipt),/extended/)
+ assert.equal(read('b.txt'),'outside')
+ assert.equal(read('mine.txt'),'personal')
+ git('add','a.txt')
+ assert.throws(()=>captureContinuation(root,paths,[receipt]),/pending/)
 })

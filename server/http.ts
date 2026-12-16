@@ -59,6 +59,12 @@ export function createOffice(dir:string,dist:string,port:number){
          return send(200,{result:await conversation(service.work,body,controller)})
        }
        if(op==='transcribe')return send(200,{result:await transcribe(body.audio)})
+       if(op==='previewOfficeFix'||op==='applyOfficeFix'){
+         const controller=new AbortController()
+         res.once('close',()=>controller.abort())
+         const {repair}=await import('./repair.ts')
+         return send(200,{result:await repair(service.work,body,controller)})
+       }
        if(op==='sounds')return send(200,{result:await sounds(service.work,body)})
        if(op==='shutdown'){
          if(body.confirm!==true||service.work.jobs.size)throw Error('Confirm shutdown after all work stops.')
