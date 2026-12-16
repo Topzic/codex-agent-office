@@ -134,7 +134,10 @@ test('full manager and office walkthrough',async({page})=>{
  expect(readFileSync(join(root,'README.md'),'utf8')).toBe('Header color is cyan.')
  await click('Close')
  await click('Settings')
+ await page.route('**/api',r=>r.request().postDataJSON().op==='accountLimits'?r.fulfill({json:{result:{plan:'demo',groups:[{name:'Codex',windows:[{left:75,minutes:300},{left:40,minutes:10080}]}],at:Date.now()}}}):r.fallback())
  await dialog.getByRole('button',{name:'Token usage',exact:true}).click()
+ await expect(dialog.locator('.quota')).toContainText('75% left')
+ await expect(dialog.locator('.quota')).toContainText('40% left')
  // Five research calls and two implementation drafts. Viewing the first
  // draft again must consume nothing. Cached input is included in input.
  for(const [width,height,shot] of [[390,844,'usage-mobile'],[1440,900,'usage']] as const){

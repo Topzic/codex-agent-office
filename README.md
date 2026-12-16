@@ -58,6 +58,12 @@ Switch to night mode and visit the audio desk.
 | :---: | :---: |
 | [<img src="docs/screenshots/desktop-night.png" width="640" alt="Sound & Play on desktop">](docs/screenshots/desktop-night.png) | [<img src="docs/screenshots/phone-night.png" width="180" alt="Sound & Play on phone">](docs/screenshots/phone-night.png) |
 
+## Review choices and account limits
+
+Rowan recommends one independent reviewer for small implementation plans. That reviewer checks the code and tests in one session. Complex work gets separate checks. Check the recommendation in Manager and adjust **Combine review and testing** before approval. If only your playtest remains, try the change and approve it locally or request edits. Approving requires no extra model call and keeps release checks separate.
+
+Open **Settings → Token usage** to read the signed-in Codex account's reported limits and reset times. Use **Refresh** to check again. Availability varies by sign-in. Project filters apply to recorded task usage. Cached input is already included in input.
+
 ## Guided task recovery
 
 Open an implementation plan in Manager to check its files and see who needs to act next. If another assignment holds a file, open that assignment and review the saved work. **Return to previous task** brings you back with your draft intact. **Check again** rechecks readiness without starting work or spending Codex tokens. Expand the details to inspect affected files, or use **Ask Rowan for help** to investigate. Sending a question uses Codex.

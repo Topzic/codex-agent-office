@@ -1,5 +1,6 @@
 import {displayStatus} from './blockers'
-import {useMemo,useState} from 'react'
+import {request} from './client'
+import {useEffect,useMemo,useState} from 'react'
 import type {Snapshot,Task} from './domain'
 import {groups,since,totals,turns} from './tokenStats'
 import {Portrait} from './Projects'
@@ -35,6 +36,7 @@ export default function Usage({state}:{state:Snapshot}){
  const scope=projects.find(p=>p.id===(selected?.project||project))?.name||'All projects'
  const outputOnly=!stats.inputs&&stats.outputs===stats.count
  return <div className="usage">
+   <AccountLimits/>
    <div className="usage-filters">
      <select aria-label="Usage project" value={project} onChange={e=>{setProject(e.target.value);setTask('')}}>
        <option value="">All projects</option>
@@ -88,4 +90,33 @@ export default function Usage({state}:{state:Snapshot}){
      <small>Based on recorded Pinewater turns, including retries. A stopped or failed run may have no usage report.</small>
    </>}
  </div>
+}
+
+type Limits={plan?:string;credits?:string;at:number;groups:{name:string;windows:{left:number;minutes:number|null;reset:number|null}[]}[]}
+function duration(n:number|null){
+ if(!n)return 'Usage window'
+ if(n===10080)return 'Weekly'
+ if(n===1440)return 'Daily'
+ return n%1440===0?n/1440+' days':n%60===0?n/60+' hours':n+' min'
+}
+function AccountLimits(){
+ const [limits,set]=useState<Limits>(),[tick,refresh]=useState(0),[busy,wait]=useState(true),[failed,fail]=useState(false)
+ useEffect(()=>{
+   let live=true
+   wait(true);fail(false)
+   request('accountLimits').then(data=>{if(live)set(data)}).catch(()=>{if(live)fail(true)}).finally(()=>{if(live)wait(false)})
+   return ()=>{live=false}
+ },[tick])
+ return <section className="quota" aria-label="Codex account limits">
+   <div><strong>Codex limits{limits?.plan?' · '+(limits.plan==='prolite'?'Pro Lite':limits.plan):''}</strong><button disabled={busy} onClick={()=>refresh(tick+1)}>{busy?'Checking…':'Refresh'}</button></div>
+   {failed&&<small role="alert">Unable to refresh. Check your Codex sign-in and connection.{limits?' Showing the last reading.':''}</small>}
+   {limits?.groups.map((g,i)=><section key={i}><strong>{g.name}</strong>{g.windows.map((w,j)=><div key={j}>
+     <div><span>{duration(w.minutes)}</span><b>{w.left}% left</b></div>
+     <progress aria-label={g.name+' '+duration(w.minutes)+' remaining'} value={w.left} max={100}/>
+     {w.reset&&<small>{w.reset<=Date.now()?'Reset time reached. Refresh to check.':'Resets '+new Date(w.reset).toLocaleString()}</small>}
+   </div>)}</section>)}
+   {limits&&!limits.groups.length&&<small>No percentage limits reported for this sign-in.</small>}
+   {limits?.credits!==undefined&&<span>Credit balance · {limits.credits}</span>}
+   {limits&&<small>As of {new Date(limits.at).toLocaleString()} · Account-wide. Project filters apply only to the recorded usage below. Only limits reported by Codex are shown.</small>}
+ </section>
 }

@@ -1,3 +1,4 @@
+import {accountLimits} from './limits.ts'
 import {readiness,why} from './recovery.ts'
 import {sounds} from './sounds.ts'
 import {connection} from './connection.ts'
@@ -59,6 +60,7 @@ export function createOffice(dir:string,dist:string,port:number){
          res.once('close',()=>controller.abort())
          return send(200,{result:await conversation(service.work,body,controller)})
        }
+       if(op==='accountLimits')return send(200,{result:await accountLimits()})
        if(op==='transcribe')return send(200,{result:await transcribe(body.audio)})
        if(op==='previewOfficeFix'||op==='applyOfficeFix'){
          const controller=new AbortController()
