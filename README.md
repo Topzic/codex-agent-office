@@ -6,27 +6,69 @@ Codex Agent Office is a Windows web app that turns a local project into a shared
 
 > **Source available for inspection.** The office artwork is free to reuse in noncommercial projects. The application code has separate restrictions. Read the [permissions](LICENSE.md) before using either.
 
-![Daytime office with four teammates in the studio and the manager chat below](docs/screenshots/office.png)
+## Desktop and phone tour
+
+Select any screenshot to see it full size. The project and usage figures are fictional.
+
+### Studio
+
+See your team at work in the pixel-art office.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-studio.png" width="640" alt="Studio on desktop">](docs/screenshots/desktop-studio.png) | [<img src="docs/screenshots/phone-studio.png" width="180" alt="Studio on phone">](docs/screenshots/phone-studio.png) |
+
+### Manager
+
+Ask Rowan to plan a task by typing or speaking.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-manager.png" width="640" alt="Manager on desktop">](docs/screenshots/desktop-manager.png) | [<img src="docs/screenshots/phone-manager.png" width="180" alt="Manager on phone">](docs/screenshots/phone-manager.png) |
+
+### Team
+
+Choose your specialists and assign their models.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-team.png" width="640" alt="Team on desktop">](docs/screenshots/desktop-team.png) | [<img src="docs/screenshots/phone-team.png" width="180" alt="Team on phone">](docs/screenshots/phone-team.png) |
+
+### Token usage
+
+Compare new input, cached input and output across the team.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-usage.png" width="640" alt="Token usage on desktop">](docs/screenshots/desktop-usage.png) | [<img src="docs/screenshots/phone-usage.png" width="180" alt="Token usage on phone">](docs/screenshots/phone-usage.png) |
+
+### Task help
+
+Ask Rowan why a task stalled and what to try next.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-help.png" width="640" alt="Task help on desktop">](docs/screenshots/desktop-help.png) | [<img src="docs/screenshots/phone-help.png" width="180" alt="Task help on phone">](docs/screenshots/phone-help.png) |
+
+### Sound & Play
+
+Switch to night mode and visit the audio desk.
+
+| Desktop | Phone |
+| :---: | :---: |
+| [<img src="docs/screenshots/desktop-night.png" width="640" alt="Sound & Play on desktop">](docs/screenshots/desktop-night.png) | [<img src="docs/screenshots/phone-night.png" width="180" alt="Sound & Play on phone">](docs/screenshots/phone-night.png) |
 
 ## Manager shortcuts and task help
 
 Open **Manager** to draft a plan. The lifebuoy opens **Task help** for a specific assignment. Enable **Dictation** in Plugins to use the waveform for conversation or the microphone to dictate a draft. The same shortcuts appear in the main chat bar.
 
-| Manager | Task help | Plugins |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/manager.png" width="285" alt="Rowan's chat bar with help, conversation, dictation and send controls"> | <img src="docs/screenshots/task-help.png" width="285" alt="Rowan explaining the next step for a demo gallery task"> | <img src="docs/screenshots/plugins.png" width="285" alt="Individual switches for audio, voices, dictation and ambience"> |
-
-These screenshots use a fictional demo project. **Diagnose this task** sends the selected task context to Codex. **Preview app fix** lets Rowan inspect a temporary copy of the office source and propose a patch. Review the diff carefully. Applying a patch changes local app files, including server code if selected. Test, rebuild and restart separately.
+**Diagnose this task** sends the selected task context to Codex. **Preview app fix** lets Rowan inspect a temporary copy of the office source and propose a patch. Review the diff carefully. Applying a patch changes local app files, including server code if selected. Test, rebuild and restart separately.
 
 ## Build a team for each project
 
 Open **Team → Edit team** to choose the five-person Core team, the ten-person Game studio, or a custom roster. Keep Rowan as manager and choose two to nine specialists. A custom member gets a name, a role, a brief describing their responsibilities, and an available desk and character.
 
 Select a teammate to change their **Codex model**. Everyone starts on **Automatic · Codex default**. Choices save per project and can be reset individually.
-
-| A six-person team on mobile | A custom specialist’s model and responsibilities |
-| :---: | :---: |
-| <img src="docs/screenshots/custom.png" width="300" alt="Team roster including Ivy, a custom accessibility specialist"> | <img src="docs/screenshots/member.png" width="300" alt="Ivy’s profile with the Codex model set to automatic"> |
 
 ## A task from start to finish
 
