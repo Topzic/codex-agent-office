@@ -8,6 +8,16 @@ Codex Agent Office is a Windows web app that turns a local project into a shared
 
 ![Daytime office with four teammates in the studio and the manager chat below](docs/screenshots/office.png)
 
+## Manager shortcuts and task help
+
+Open **Manager** to draft a plan. The lifebuoy opens **Task help** for a specific assignment. Enable **Dictation** in Plugins to use the waveform for conversation or the microphone to dictate a draft. The same shortcuts appear in the main chat bar.
+
+| Manager | Task help | Plugins |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/manager.png" width="285" alt="Rowan's chat bar with help, conversation, dictation and send controls"> | <img src="docs/screenshots/task-help.png" width="285" alt="Rowan explaining the next step for a demo gallery task"> | <img src="docs/screenshots/plugins.png" width="285" alt="Individual switches for audio, voices, dictation and ambience"> |
+
+These screenshots use a fictional demo project. **Diagnose this task** sends the selected task context to Codex. **Preview app fix** lets Rowan inspect a temporary copy of the office source and propose a patch. Review the diff carefully. Applying a patch changes local app files, including server code if selected. Test, rebuild and restart separately.
+
 ## Build a team for each project
 
 Open **Team → Edit team** to choose the five-person Core team, the ten-person Game studio, or a custom roster. Keep Rowan as manager and choose two to nine specialists. A custom member gets a name, a role, a brief describing their responsibilities, and an available desk and character.
@@ -84,9 +94,9 @@ Use Open, Pin, Favourite or Delete on each task. Delete asks for confirmation an
 
 ## Audio production
 
-Open **Settings → Plugins → Audio production** with a project selected. Enable it for that project. Use Local library to audition up to eight references or the built-in chime without a model call. Ask the audio designer for a batch to spend one Codex turn on recipes. The designer uses their project notes and model. Local Stable Audio is optional and off by default. Only select it if its weights are downloaded and terms accepted.
+Open **Settings → Plugins → Audio production** with a project selected. Enable it for that project. Use Local library to audition up to twelve references or the built-in chime without a model call. Ask the audio designer for a batch to spend one Codex turn on recipes. The designer uses their project notes and model. Local Stable Audio is optional and off by default. Only select it if its weights are downloaded and terms accepted.
 
-Play the reel, flag takes to revise, then approve the rest. Approval exports selected mono 48 kHz 24-bit WAVs and a manifest under the private data folder shown in the panel. Save WAV downloads a copy. Revision requests create a new batch. Older exports stay intact. For a Unity game, choose **Draft Unity integration plan** to link approved clips to a new assignment. Review the text paths and sound destinations before approving. Pinewater installs the WAVs and metadata under `Assets/PinewaterAudio/Resources` when it applies the approved code edits. Existing files are protected. Check playback in Unity. Never use a demonstration walking sequence as a single step. Ask for individual contacts.
+Play the reel and choose Keep, Skip or Revise on each take. To save one clip, choose Skip all and then Keep on your favourite. Send revision requests separately. Approval exports selected mono 48 kHz 24-bit WAVs and a manifest under the private data folder shown in the panel. Save WAV downloads a copy. Revision requests create a new batch. Older exports stay intact. For a Unity game, choose **Draft Unity integration plan** to link approved clips to a new assignment. Review the text paths and sound destinations before approving. Pinewater installs the WAVs and metadata under `Assets/PinewaterAudio/Resources` when it applies the approved code edits. Existing files are protected. Check playback in Unity. Never use a demonstration walking sequence as a single step. Ask for individual contacts.
 
 The server reads a local Python interpreter path from runtime/sound-python.local. Use a trusted environment with NumPy, SciPy, soundfile and imageio-ffmpeg. For optional offline AI install Stable Audio 3 and cache Small-SFX in the same OS account. To seed a private library, place short mono 48 kHz 24-bit WAVs in `data/sounds/<project-id>/library` and list their extensionless names in index.json as a JSON array. Use letters, numbers, underscores and hyphens only. Keep the private audio folder alongside database backups as the WAV files are separate.
 
