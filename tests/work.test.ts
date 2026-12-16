@@ -51,7 +51,7 @@ function fixture(){
     assert.ok(!work.jobs.has(t.id),'Fake job did not settle')
     return db.task(t.id)
   }
-  const draft=async(plan:Plan=research,project='alpha')=>{
+  const draft=async(plan:Plan&{complexity?:string;reviewReason?:string}=research,project='alpha')=>{
     scripts.push(JSON.stringify(plan))
     const result=await done(request(project))
     assert.equal(result.status,'draft',JSON.stringify(result.log))
@@ -659,4 +659,39 @@ test('separate reviews hand a manual-only decision directly to the director',asy
  assert.equal(ready.status,'implemented')
  assert.equal(f.calls.length,4)
  assert.match(ready.summary!,/Ready for playtest/)
+})
+
+test('matching full implementation checks skip synthesis and keep both independent findings',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ const clear=(report:string)=>JSON.stringify({pass:true,kind:'clear',remaining:[],report})
+ f.scripts.push(answer([edit]),clear('Validated logic'),clear('Validated output'))
+ const result=await f.done(f.action('approve',draft))
+ assert.equal(result.status,'decision')
+ assert.equal(result.verified,true)
+ assert.ok(!result.directorApproved)
+ assert.match(result.summary!,/Validated logic/)
+ assert.match(result.summary!,/Validated output/)
+ assert.deepEqual(f.calls.map(c=>c.name),['Rowan','Theo','Arun','June'])
+})
+test('matching evidence holds preserve every check without approving work or repeating Rowan',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ const wait=(report:string)=>JSON.stringify({pass:false,kind:'evidence',remaining:['Check shared behavior',report],report})
+ f.scripts.push(answer([edit]),wait('Check first path'),wait('Check second path'))
+ const result=await f.done(f.action('approve',draft))
+ assert.equal(result.status,'blocked')
+ assert.equal(result.verified,false)
+ assert.equal(result.summary!.match(/Check shared behavior/g)?.length,1)
+ assert.match(result.summary!,/### Outstanding checks/)
+ assert.equal(f.calls.length,4)
+})
+test('a disagreement or escalation keeps Rowan and cannot override a failed check',async()=>{
+ using f=fixture()
+ const draft=await f.draft(build)
+ f.scripts.push(answer([edit]),JSON.stringify({pass:true,kind:'clear',remaining:[],report:'Logic passes'}),JSON.stringify({pass:false,kind:'defect',remaining:['Fix failure'],report:'Test failed'}),'Manager findings')
+ const result=await f.done(f.action('approve',draft))
+ assert.equal(result.status,'blocked')
+ assert.equal(result.summary,'Manager findings')
+ assert.equal(f.calls.at(-1)?.name,'Rowan')
 })

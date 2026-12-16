@@ -31,3 +31,25 @@ export function reviewBrief(receipt:Receipt){
 export function notes(reports:string[]){
  return reports.map(r=>r.length<=3200?r:r.slice(0,2100)+'\n[excerpt, verify against files]\n'+r.slice(-1000)).join('\n')
 }
+
+// Decision logic stays in Work. This only chooses how to present the verdicts.
+type Finding={pass:boolean;local:boolean;manual?:boolean;report:string;kind?:unknown;remaining?:unknown}
+export function aligned(checks:Finding[]){
+ const first=checks[0]
+ if(!first||checks.length<2)return false
+ return checks.every(c=>{
+   if(c.kind!==first.kind||c.pass!==first.pass||c.local!==first.local||c.manual!==first.manual)return false
+   if(!Array.isArray(c.remaining)||!c.remaining.every(x=>typeof x==='string'&&x.trim()&&!/[\r\n]/.test(x)))return false
+   if(c.pass)return c.kind==='clear'&&!c.remaining.length
+   return c.kind==='evidence'&&c.remaining.length>0
+ })
+}
+export function findings(checks:Finding[],reviewers:string[]){
+ const items=new Set<string>()
+ for(const c of checks)if(Array.isArray(c.remaining))for(const item of c.remaining){
+   if(typeof item==='string'&&item.trim())items.add(item.trim().replace(/\s+/g,' '))
+ }
+ const sections=checks.map((c,i)=>'### '+(reviewers[i]??reviewers[0])+' · '+(checks.length===1?'Code and tests':i?'Tests':'Code audit')+'\n'+c.report)
+ if(items.size)sections.push('### Outstanding checks\n'+[...items].map(item=>'- '+item).join('\n'))
+ return sections.join('\n\n')
+}

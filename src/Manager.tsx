@@ -213,7 +213,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     <small>{edited.discovery?'Choose one researcher. Rowan summarizes the findings without independent reviews or verified XP.':
       !reviewers.length?'Leave one specialist free for review.':
       edited.combined?reviewers[0]+' independently reviews the changes and runs tests in one session. Pinewater creates the summary locally, saving a separate call to Rowan.':
-      'Two independent checks by '+reviewers.join(' and ')+'. Rowan delivers the report.'} {edited.kind==='implementation'?'':'Read-only research may use public web search if requested.'}</small></>}
+      'Two independent checks by '+reviewers.join(' and ')+(edited.kind==='implementation'?'. Matching reviews are summarized locally. Rowan handles exceptions.':'. Rowan delivers the report.')} {edited.kind==='implementation'?'':'Read-only research may use public web search if requested.'}</small></>}
     <div className="row">
       {changed?<button className="primary" disabled={invalid} onClick={()=>act('savePlan',{plan:{...edited,files:edited.files.map(s=>s.trim()).filter(Boolean)}})}>Save revised plan</button>:<button className="primary" disabled={check.locked||invalid} onClick={()=>act('approve',{plan})}>{edited.kind==='audio'?'Approve and produce previews':edited.kind==='implementation'?'Approve and start work':'Approve research'}</button>}
       <button disabled={changed} onClick={()=>act('defer')}>Later</button>

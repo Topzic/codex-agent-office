@@ -16,7 +16,7 @@ import {Store,publicTask,type RecordTask} from './store.ts'
 import {analysisPrompt,artPolicy,instructions,discover} from './team.ts'
 import {applyChanges,applyRevision,captureRevision,commitReviewed,diff,type Edit} from './changes.ts'
 import {expandEdits} from './targeted.ts'
-import {writerBrief,reviewBrief,notes} from './handoff.ts'
+import {writerBrief,reviewBrief,notes,aligned,findings} from './handoff.ts'
 import {codex,structured,type Run} from './codex.ts'
 
 type Input=Record<string,any>
@@ -152,7 +152,7 @@ export class Work {
    const plan=planOf(t)!
    const reviewers=reviewersFor(plan,teamFor(p))
    if(!reviewers.length)throw Error('Reserve a team member for independent review.')
-   const brief='Approved assignment: '+JSON.stringify(plan)+'\nRequest: '+(t.audio?audioBrief(t)+(t.request.startsWith('Integrate approved Unity sounds')?' '+t.request:''):t.request)+(correction?'\nDirector requested this change to the current implementation: '+JSON.stringify(correction)+'\nKeep the approved scope and original files. If this requires a different objective, new paths or additional permissions, return blocked true and explain the scope change without edits. Review the cumulative result.':plan.combined?'\nOne independent reviewer handles both code audit and testing. Pinewater compiles the report locally.':plan.discovery?'\nRead-only discovery. Rowan will summarize the findings.':'\nThe director also approved independent read-only verification by '+reviewers.join(' and ')+', and a final report by Rowan. These reviews are separate from the assigned specialist work.')
+   const brief='Approved assignment: '+JSON.stringify(plan)+'\nRequest: '+(t.audio?audioBrief(t)+(t.request.startsWith('Integrate approved Unity sounds')?' '+t.request:''):t.request)+(correction?'\nDirector requested this change to the current implementation: '+JSON.stringify(correction)+'\nKeep the approved scope and original files. If this requires a different objective, new paths or additional permissions, return blocked true and explain the scope change without edits. Review the cumulative result.':plan.combined?'\nOne independent reviewer handles both code audit and testing. Pinewater compiles the report locally.':plan.discovery?'\nRead-only discovery. Rowan will summarize the findings.':'\nThe director also approved independent read-only verification by '+reviewers.join(' and ')+'. Pinewater can assemble matching implementation reviews locally. Rowan handles research and escalations.')
    const reports:string[]=[]
    const initial=!t.receipt
    if(!t.receipt){
@@ -247,7 +247,8 @@ export class Work {
    }
    const required=t.receipt?.baseline.git?t.receipt.edits.map(e=>e.path):[]
    if(t.receipt)review+='\nSet playtestOnly true only when you inspected every change, all applicable noninteractive checks passed, no defect or other missing evidence remains, and only the director’s hands-on playtest is outstanding. Keep pass false in that case. Do not classify missing compilation, failed tests or missing performance evidence as playtesting.'
-   const schema=JSON.stringify({pass:false,...(t.receipt?{playtestOnly:false}:{}),...(split?{implementationPassed:false}:{}),...(plan.combined?{auditPassed:false,testsPassed:false}:{}),report:'evidence, checks performed and findings',...(required.length?{inspected:required}:{})})
+   if(t.receipt)review+='\nStart with the scoped changes and inspect every affected file. Read surrounding code and callers as needed. Avoid broad project dumps and repeating verified checks unless the evidence is incomplete, stale or conflicting. Cite concrete findings and limitations concisely. Set kind to clear for a full pass, evidence if only verification is outstanding, defect for a confirmed issue, or escalate if uncertain or manager judgment is needed. List each outstanding check as an action and expected result in remaining, one line each. Keep remaining empty for a full pass.'
+   const schema=JSON.stringify({pass:false,...(t.receipt?{playtestOnly:false,kind:'clear | evidence | defect | escalate',remaining:[]}:{}),...(split?{implementationPassed:false}:{}),...(plan.combined?{auditPassed:false,testsPassed:false}:{}),report:'evidence, checks performed and findings',...(required.length?{inspected:required}:{})})
    const audit='Independently audit scope, accuracy, sources and implementation. Verify against the current project.'
    const test='Test acceptance criteria independently. Run safe, relevant read-only checks and state the actual results.'
    const check=async(name:string,i:number)=>{
@@ -260,24 +261,25 @@ export class Work {
      this.persist(t)
      if((answer.pass===true||answer.implementationPassed===true||answer.playtestOnly===true)&&required.some(path=>!Array.isArray(answer.inspected)||!answer.inspected.includes(path))){
        add(t,'Office',name+' did not confirm review of every changed file.')
-       return {local:false,pass:false,report:'Incomplete coverage. '+answer.report}
+       return {manual:false,local:false,pass:false,report:'Incomplete coverage. '+answer.report}
      }
      const manual=!!t.receipt&&answer.playtestOnly===true&&answer.pass===false&&(!split||answer.implementationPassed===true)&&(p.preset!=='game'||split)
+     const routing=t.receipt?{kind:answer.kind,remaining:answer.remaining}:{}
      if(plan.combined){
        const auditOK=answer.auditPassed===true,testsOK=answer.testsPassed===true
-       return {manual:manual&&auditOK,local:split&&answer.implementationPassed===true&&auditOK,pass:answer.pass===true&&auditOK&&testsOK,report:'Code review · '+(auditOK?'passed':'pending')+'\nTests · '+(testsOK?'passed':'pending')+'\n'+answer.report}
+       return {...routing,manual:manual&&auditOK,local:split&&answer.implementationPassed===true&&auditOK,pass:answer.pass===true&&auditOK&&testsOK,report:'Code review · '+(auditOK?'passed':'pending')+'\nTests · '+(testsOK?'passed':'pending')+'\n'+answer.report}
      }
-     return {manual,local:split&&answer.implementationPassed===true,pass:answer.pass===true,report:answer.report}
+     return {...routing,manual,local:split&&answer.implementationPassed===true,pass:answer.pass===true,report:answer.report}
    }
    const checks=plan.combined?[await check(reviewers[0],0)]:reviewers.length===1?[await check(reviewers[0],0),await check(reviewers[0],1)]:await Promise.all(reviewers.map(check))
    const playOnly=checks.some(c=>c.manual)&&checks.every(c=>c.pass||c.manual)
-   if((plan.combined||correction||playOnly)&&t.receipt){
+   if((plan.combined||correction||playOnly||aligned(checks))&&t.receipt){
      diff(p.root,t.receipt)
      t.active=[]
      t.verified=checks.every(c=>c.pass)
      t.status=t.verified?'decision':playOnly||checks.every(c=>c.local)?'implemented':'blocked'
      t.summary=[playOnly?'Ready for playtest · No further review required':t.verified?'Ready for your decision':checks.every(c=>c.local)?'Implemented · Release pending':'Verification on hold','Writer · '+plan.agents[0],
-       'Changed files · '+t.receipt.edits.map(e=>e.path).join(', '),'Independent review · '+reviewers.join(' and '),...checks.map(c=>c.report)].join('\n')
+       'Changed files · '+t.receipt.edits.map(e=>e.path).join(', '),'Independent review · '+reviewers.join(' and '),findings(checks,reviewers)].join('\n')
      add(t,'Office',t.summary)
      this.persist(t)
      return
