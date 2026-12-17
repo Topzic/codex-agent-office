@@ -1,4 +1,5 @@
 import {artDesk} from './art.ts'
+import {Chats,isChatCommand} from './chats.ts'
 import {remember,why} from './recovery.ts'
 import {availableModels} from './models.ts'
 import {Store,publicTask} from './store.ts'
@@ -18,15 +19,18 @@ const contains=(a:string,b:string)=>{
 export class Service {
  db:Store
  work:Work
- constructor(dir:string,emit:()=>void){this.db=new Store(dir);this.work=new Work(this.db,emit)}
+ chats:Chats
+ constructor(dir:string,emit:()=>void){this.db=new Store(dir);this.work=new Work(this.db,emit);this.chats=new Chats(this.work)}
  state():Snapshot{
    const db=this.db
+   const tasks=db.tasks()
    return {...artDesk(db),artUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('artUsage:'+p.id,[])])),pendingAudio:pendingAudio(db),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
-    tasks:db.tasks().map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
+    chats:this.chats.list(tasks),tasks:tasks.map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
  }
  command(op:string,b:Record<string,any>){
    const db=this.db
    if(op==='state')return this.state()
+   if(isChatCommand(op))return this.chats.command(op,b)
    if(op==='readme'){
      const {root}=db.project(text(b.project))
      const path=join(root,'README.md')
@@ -104,6 +108,7 @@ export class Service {
      if(op==='backup')return db.backup()
      if(b.confirm!==true)throw Error('Confirm restore first.')
      db.restore(text(b.id))
+     this.chats.recover(true)
      for(const p of db.projects()){
        const dir=profiles(db,p.id)
        generate(dir,p.root,p.preset,p.profile,teamFor(p))

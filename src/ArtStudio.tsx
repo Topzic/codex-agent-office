@@ -7,7 +7,7 @@ import type {Task} from './domain'
 import ArtViewer,{ArtModal,type Slide} from './ArtViewer'
 import './artStudio.css'
 
-type Props={project:string;initial?:string;task?:Task;inspect:(t:Task)=>Promise<void>;action:Action}
+type Props={project:string;initial?:string;task?:Task;tasks:Task[];inspect:(t:Task)=>Promise<void>;action:Action}
 type RequestItem={item:string;version?:string;note?:string}
 type Draft={brief:string;names:string;refs:string}
 type Notes={items:Record<string,string>;shared:string}
@@ -15,7 +15,7 @@ type Preview={slides:Slide[];initial:number}
 type ReviewProps={
  project:string;batch:ArtBatch;studio:ArtStudioState;busy:boolean
  run:(mode:string,args?:object)=>Promise<ArtStudioState|undefined>
- handoff:()=>void;fail:(message:string)=>void
+ handoff:()=>void;fail:(message:string)=>void;chat?:boolean
 }
 
 function useDraft<T,>(key:string,start:T){
@@ -69,7 +69,7 @@ async function readPNG(file:File):Promise<string>{
  })
 }
 
-function Review({batch,studio,project,run,busy,handoff,fail}:ReviewProps){
+function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
  const [versions,pick]=useDraft<Record<string,string>>('studio:art:views:'+project+':'+batch.id,{})
  const [filter,show]=useState('all')
  const [viewer,expand]=useState<Preview>()
@@ -233,7 +233,7 @@ function Review({batch,studio,project,run,busy,handoff,fail}:ReviewProps){
    {!locked&&!firstPending&&pending.length>1&&pending.every(c=>c.v&&c.v===c.item.versions.at(-1)&&c.slide.src&&c.note===undefined)&&
      <button disabled={busy} onClick={()=>run('approveRemaining')}>Approve remaining {pending.length} previews</button>}
    {studio.game&&!locked&&batch.menu&&!ready&&cards.some(c=>c.item.decision==='skip')&&<small>Three scenes are needed for this menu. Undo a skip or import another version to continue.</small>}
-   {studio.game&&(ready||locked)&&<>
+   {chat?(ready||locked)&&<button disabled={busy} onClick={handoff} className="primary">Review in chat</button>:studio.game&&(ready||locked)&&<>
      {!locked&&<small>Preparing a plan locks this collection with the following approved versions. Finish revisions before linking.</small>}
      {!locked&&<small>{approved.map(c=>c.item.name+' V'+(c.item.versions.findIndex(x=>x.id===c.item.selected)+1)).join(' · ')}</small>}
      <button className="primary" disabled={busy} onClick={handoff}>{locked?'Open integration plan':'Prepare Unity integration'}</button>
@@ -258,13 +258,14 @@ function Review({batch,studio,project,run,busy,handoff,fail}:ReviewProps){
  </>
 }
 
-export default function ArtStudio({project,initial,task,action,inspect}:Props){
+export default function ArtStudio({project,initial,task,tasks,action,inspect}:Props){
  const [studio,set]=useState<ArtStudioState>()
  const [switching,toggle]=useState<boolean>()
  const [current,select]=useState(initial)
  const [busy,wait]=useState(false),[error,fail]=useState('')
  const working=useRef(false),panel=useRef<HTMLDivElement>(null)
  const batch=studio?.batches.find(b=>b.id===current||b.task===current)??(initial?undefined:studio?.batches[0])
+ const conversation=tasks.find(t=>t.chatId&&t.id===batch?.task)
  const running=studio?.batches.some(b=>b.items.some(i=>i.busy))
  const linked=studio?.batches.find(b=>b.task===task?.id&&!!task)
  async function run(mode:string,args:object={}){
@@ -281,6 +282,7 @@ export default function ArtStudio({project,initial,task,action,inspect}:Props){
  }
  async function handoff(){
    if(working.current||!batch)return
+   if(conversation)return inspect(conversation)
    working.current=true;wait(true);fail('')
    try{await inspect(await action('art',{project,mode:'integrate',batch:batch.id,revision:batch.revision}))}
    catch(e){fail((e as Error).message);panel.current?.scrollIntoView({block:'start'})}
@@ -320,7 +322,8 @@ export default function ArtStudio({project,initial,task,action,inspect}:Props){
          <select aria-label="Artwork batch" value={batch.id} disabled={busy} onChange={e=>select(e.target.value)}>
            {studio.batches.map((b,i)=><option key={b.id} value={b.id}>#{studio.batches.length-i} · {b.items[0]?.name} · {b.items.length} images</option>)}
          </select>
-         <Review key={batch.id} {...{project,batch,studio,run,handoff,fail}} busy={busy||!!running}/>
+         {conversation&&<button disabled={busy} onClick={handoff}>Return to chat</button>}
+         <Review key={batch.id} {...{project,batch,studio,run,handoff,fail}} chat={!!conversation} busy={busy||!!running}/>
        </>}
      </>}
    </>}

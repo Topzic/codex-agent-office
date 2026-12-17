@@ -55,7 +55,7 @@ export function Recommendations({t,tasks,action,inspect}:Thread){
  </div>
 }
 
-export default function Assignment({t,tasks,inspect,roles,action,back,audition,recover}:Thread&{recover:Recover;audition:(id:string)=>void;roles:Role[];back:()=>void}){
+export default function Assignment({t,tasks,inspect,roles,action,back,audition,recover,continueChat}:Thread&{recover:Recover;audition:(id:string)=>void;roles:Role[];back:()=>void;continueChat:()=>void}){
  const report=t.option!==undefined&&tasks.find(a=>a.id===t.parent)
  const plan=planOf(t)
  const credit=writerCredit(t)
@@ -90,6 +90,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
   <div className="row">
     {report&&<button onClick={()=>inspect(report)}>← Back to report</button>}
     <button className="back" onClick={back}>← Assignments</button>
+    <button onClick={continueChat}>Continue in chat</button>
   </div>
   <div className="bubble">{t.request}</div>
   <strong className="state">{displayStatus(t)} {t.active.join(' · ')} {plan&&' · Plan '+t.plans.length}</strong>

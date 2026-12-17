@@ -3,6 +3,13 @@ import {planOf,type Task} from './domain.ts'
 export type Line={name:string;text:string}
 export function announcement(previous:Task|undefined,t:Task):Line|undefined{
  if(previous?.revision===t.revision)return
+ if(t.chatId){
+   if(previous?.status===t.status)return
+   if(t.status==='implemented'||t.status==='decision')return {name:'Rowan',text:'The changes are ready for you to test.'}
+   if(t.status==='draft')return {name:'Rowan',text:'Your plan is ready to review.'}
+   if(t.status==='working')return {name:t.active[0]??'Rowan',text:'I’m working on your request.'}
+   return
+ }
  const name=t.active[0]??'Rowan'
  const plan=planOf(t)
  if(previous?.status!==t.status){

@@ -2,9 +2,34 @@
 
 **A virtual office for managing AI coding agents, from the first question to the final diff.**
 
-Codex Agent Office is a Windows web app that turns a local project into a shared workspace for a team of Codex agents. Give the manager a goal, choose a plan, and follow the work through implementation and independent review. You decide when the task is complete.
+Codex Agent Office is a Windows web app that turns a local project into a shared workspace for a team of Codex agents. Ask a question, give Rowan a direct task, or switch on planning before implementation. You decide when the task is complete.
 
 > **Source available for inspection.** The office artwork is free to reuse in noncommercial projects. The application code has separate restrictions. Read the [permissions](LICENSE.md) before using either.
+
+## Chat with Rowan
+
+Open **Manager** or use the office message bar. Chats keep their history, questions, screenshots, plans and assignments together. **New chat** starts with fresh conversation history. Reopen an earlier chat under **Tasks → Chats** or search by its title or a message. Rename, pin, favourite or archive chats from the chat controls.
+
+| Composer | What happens when you send |
+| --- | --- |
+| **Plan on** | Rowan checks the project, asks about decisions and presents an editable plan for work. Choose **Approve and build**, request changes in chat, or select **Research only** for a read-only assignment. |
+| **Plan off** | Questions get answers. A direct instruction such as “fix the search filters” can start tracked work and change the selected project immediately. |
+
+Plan starts on for new projects. The last setting becomes the default for new chats in that project. Existing chats retain their own switch. Toggling the switch never approves a pending plan. Messages sent during work guide the active turn. If a question needs your answer, choose an option or write your own response. The optional Action Inbox can take you back to a waiting chat.
+
+Rowan can consult named teammates, delegate implementation and request an independent review. Only one employee edits a given project at a time. Other projects can run while a build is active. A closed browser tab leaves the service running. After a service interruption, review saved changes and use **Resume**. Pausing or stopping keeps edits already made.
+
+### Files and verification
+
+Pinewater records the working contents before an edit. Each incremental text edit checks that the file still matches what the agent read. A changed file must be reread. Keep unrelated work intact by checking the diff, especially when another application is saving the same file. Changes to files with pre-existing edits stay outside Pinewater’s commit action. A local commit requires separate confirmation. Pinewater never pushes.
+
+Commands run in the Codex sandbox. Source edits use the studio’s file tools. Tests that require unavailable software, unrestricted writes or a live game may need a manual check. **Ready for testing** lets you continue working on other requests. Review the report for unverified steps. Accepting a result locally does not turn missing evidence into a passing test.
+
+With the relevant production plugin enabled, explicitly request new artwork or sounds in your message or approved brief. Review previews in the linked studio, choose or export versions, then use **Install approved assets and continue** on the assignment for supported Unity projects. Generation and specialist calls consume account usage.
+
+The local office database and Codex threads both retain conversation context. Send only project material you want Codex to process. **Classic assignment** keeps the earlier file-list workflow available for existing assignments and their recovery controls.
+
+For a disposable live check, run `node scripts/chat-plan-test.ts --live`. To compare one direct edit against the bundled Codex CLI, run `node scripts/chat-benchmark.ts --live`. Both commands use your Codex allowance.
 
 ## Desktop and phone tour
 
@@ -20,7 +45,7 @@ See your team at work in the pixel-art office.
 
 ### Manager
 
-Ask Rowan to plan a task by typing or speaking.
+Type or dictate a message to Rowan. These earlier screenshots show the classic assignment controls.
 
 | Desktop | Phone |
 | :---: | :---: |
@@ -58,7 +83,7 @@ Switch to night mode and visit the audio desk.
 | :---: | :---: |
 | [<img src="docs/screenshots/desktop-night.png" width="640" alt="Sound & Play on desktop">](docs/screenshots/desktop-night.png) | [<img src="docs/screenshots/phone-night.png" width="180" alt="Sound & Play on phone">](docs/screenshots/phone-night.png) |
 
-## Review choices and account limits
+## Classic review choices and account limits
 
 Rowan recommends one independent reviewer for small implementation plans. That reviewer checks the code and tests in one session. Complex work gets separate checks. Check the recommendation in Manager and adjust **Combine review and testing** before approval. If only your playtest remains, try the change and approve it locally or request edits. Approving requires no extra model call and keeps release checks separate.
 
@@ -77,13 +102,13 @@ For a known audio brief, enable Audio production and use **Manager → Quick aud
 **Settings → Token usage → Pipeline** breaks usage down by stage and shows command counts, review reuse and the two-task Action Inbox comparison. Repeated commands may be necessary. The comparison measures uncached input plus output and includes a stopped consultation in the earlier run. It measures one run per task and version.
 
 
-## Guided task recovery
+## Classic task recovery
 
 Open an implementation plan in Manager to check its files and see who needs to act next. If another assignment holds a file, open that assignment and review the saved work. **Return to previous task** brings you back with your draft intact. **Check again** rechecks readiness without starting work or spending Codex tokens. Expand the details to inspect affected files, or use **Ask Rowan for help** to investigate. Sending a question uses Codex.
 
 ## Manager shortcuts and task help
 
-Open **Manager** to draft a plan. The lifebuoy opens **Task help** for a specific assignment. Enable **Dictation** in Plugins to use the waveform for conversation or the microphone to dictate a draft. The same shortcuts appear in the main chat bar.
+Use **Manager** for ongoing conversations. Open **Task help** for a classic assignment diagnosis. Enable **Dictation** in Plugins to use the microphone.
 
 **Diagnose this task** sends the selected task context to Codex. **Preview app fix** lets Rowan inspect a temporary copy of the office source and propose a patch. Review the diff carefully. Applying a patch changes local app files, including server code if selected. Test, rebuild and restart separately.
 
@@ -93,7 +118,7 @@ Open **Team → Edit team** to choose the five-person Core team, the ten-person 
 
 Select a teammate to change their **Codex model**. Everyone starts on **Automatic · Codex default**. Choices save per project and can be reset individually.
 
-## A task from start to finish
+## A classic assignment from start to finish
 
 Imagine your documentation site has a search box that loses its filters when readers open a result.
 
@@ -147,11 +172,11 @@ An independent project by [Topzic](https://github.com/Topzic). See [code and art
 
 Open **Settings → Office setup** to check sign-in, choose a project, set up the team and configure voices. The optional live test consumes Codex usage. Under **Settings → Plugins**, install and enable Kokoro, adjust each person’s voice, and turn on background audio. See [sound credits](public/audio/CREDITS.md). Settings are saved on the current browser.
 
-Use **Manager → Talk to Rowan** for questions without creating work. Stop the microphone to transcribe and review the text. Sending on stop is optional with local Whisper. Tap the mic to interrupt a spoken reply. Each submitted question uses Codex. Staff announcements and local voice playback do not. The conversation clears on exit and its reported usage stays in Token usage.
+Use the microphone in the composer to dictate a message. Review the transcript before sending. Local Whisper can send on stop if you enable it. Plan mode applies to spoken messages too.
 
-## Desk music and manager shortcut
+## Desk music
 
-Tap the waveform beside the dictation mic to talk to Rowan. Stop and check the transcript before sending. In Sound & Play, tap the audio desk or either speaker to toggle the [CC0 lo-fi loop by omfgdude](https://opengameart.org/node/74097). Adjust volume in Settings > Plugins.
+In Sound & Play, tap the audio desk or either speaker to toggle the [CC0 lo-fi loop by omfgdude](https://opengameart.org/node/74097). Adjust volume in Settings > Plugins.
 
 ## Tasks
 
@@ -180,4 +205,4 @@ Open Settings → Plugins and enable Artwork production or Audio production for 
 - **Audio** supports waveform seeking, looping, audition volume, version playback and restoration. Export only the approved selection for handoff. The original exported WAVs remain unchanged when a revision creates new takes.
 - **Project style** saves future creative direction. Individual revision notes apply to the requested item. Review the asset list and implementation scope separately before Unity changes. Back up the office data directory including private artwork and sound files alongside the database.
 
-When an employee needs a scope change, Manager and Task help show the affected files and the consequence of approving. A local script request is limited to an isolated JavaScript calculation over the displayed text files. It has no host shell, disk or network access. Declining leaves the work paused. Reopen the request or give a different approach without restarting planning.
+When a classic assignment needs a scope change, Manager and Task help show the affected files and the consequence of approving. A local script request is limited to an isolated JavaScript calculation over the displayed text files. It has no host shell, disk or network access. Declining leaves the work paused. Reopen the request or give a different approach without restarting planning.

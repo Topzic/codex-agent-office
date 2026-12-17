@@ -64,7 +64,7 @@ function inspectFiles(work:Office,t:RecordTask,p:Project,plan:Plan,requested:str
  const all=work.db.tasks()
  const peers=all.filter(x=>x.project===p.id&&x.id!==t.id)
  const active=peers.filter(x=>work.jobs.has(x.id)||running(x.status))
- if(active.length||[...work.jobs.values()].some(j=>j.project===p.id)||all.some(x=>x.id!==t.id&&running(x.status)&&planOf(x)?.kind==='implementation')){
+ if(active.length||[...work.jobs.values()].some(j=>j.project===p.id)){
    const issue=describeError('Wait for other project work to finish.')
    issue.related=active.map(x=>x.id)
    if(issue.related.length)issue.actions.unshift('task')

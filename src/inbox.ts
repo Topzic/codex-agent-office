@@ -1,6 +1,6 @@
 import type { AudioItem, Category, Filter, Item, Source } from './inboxTypes'
 
-const rank: Record<Category, number> = { blocked: 0, approval: 1, playtest: 2, paused: 3, audio: 4, art: 5 }
+const rank: Record<Category, number> = { question:-1, blocked: 0, approval: 1, playtest: 2, paused: 3, audio: 4, art: 5 }
 
 function latest<T extends Source | AudioItem>(rows: T[]) {
   const snapshots = new Map<string, T>()
@@ -13,6 +13,7 @@ function latest<T extends Source | AudioItem>(rows: T[]) {
 }
 
 function classify(task: Source): Category | undefined {
+  if(task.status==='question'&&!task.trashed)return 'question'
   if (task.trashed || !['draft', 'decision', 'implemented', 'paused', 'blocked'].includes(task.status)) return
   if (task.dependency) return 'blocked'
   if (task.needsPlaytest || task.status === 'implemented') return 'playtest'
@@ -21,6 +22,7 @@ function classify(task: Source): Category | undefined {
 }
 
 const copy: Record<Category, [string, string]> = {
+  question: ['Answer', 'Waiting for your answer'],
   blocked: ['Review blocker', 'Work is blocked'],
   approval: ['Review for approval', 'Approval needed'],
   playtest: ['Open playtest', 'Ready for playtesting'],

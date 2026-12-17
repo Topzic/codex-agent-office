@@ -73,7 +73,7 @@ function attach(work:Work,p:Project,batch:Batch){
  return work.persist(t)
 }
 
-export async function art(work:Work,b:Record<string,any>,render:Generate=generate){
+export async function art(work:Work,b:Record<string,any>,render:Generate=generate,chat?:{task:string;stop:AbortController}){
  const db=work.db,p=db.project(value(b.project,100)),k=key(p.id),artist=owner(p)
  const batches=db.get<Batch[]>(k,[])
  const job='art:'+p.id
@@ -90,11 +90,11 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
      if(task.project!==p.id||task.trashed||task.art||task.audio||task.receipt||!['draft','blocked','paused','deferred'].includes(task.status)||planOf(task)?.kind!=='implementation'||(count&&count!==names.length))throw Error('Choose the correct number of illustrations from an open implementation task.')
    }
    const hashes=refs.map(r=>storeImage(db,p.id,reference(p.root,r)).hash)
-   batches.unshift({id:randomUUID(),revision:1,at:Date.now(),brief,style,task:task?.id,scope:JSON.stringify(task&&planOf(task)),menu,references:refs,hashes,
+   batches.unshift({id:randomUUID(),revision:1,at:Date.now(),brief,style,task:chat?.task??task?.id,scope:JSON.stringify(task&&planOf(task)),menu,references:refs,hashes,
      items:names.map(name=>({id:randomUUID(),name,decision:'pending',versions:[]}))})
    save()
  }
- const busy=[...work.jobs.values()].some(j=>j.project===p.id)
+ const busy=[...work.jobs].some(([id,j])=>j.project===p.id&&!id.startsWith('thread:'))
  if(b.mode==='enable'){
    if(busy)throw Error('Wait for active work to finish before changing plugins.')
    enabled=b.enabled===true;db.put(k+':enabled',enabled);work.emit()
@@ -127,6 +127,7 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
  }
  if(!batch||batch.revision!==b.revision)throw Error('This collection changed. Refresh the gallery before continuing.')
  if(b.mode==='integrate'){
+   if(batch.task&&db.task(batch.task).chatId)return publicTask(db.task(batch.task))
    const task=attach(work,p,batch)
    if(!batch.integration){batch.integration=task.id;batch.revision++;save()}
    return task
@@ -167,7 +168,7 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
    })
    if(!requests.length||new Set(requests.map(x=>x.item.id)).size!==requests.length)throw Error('Select each image once.')
    const refs=batch.hashes.map(hash=>stored(db,p.id,hash))
-   const stop=new AbortController()
+   const stop=chat?.stop??new AbortController()
    work.jobs.set(job,{project:p.id,stop})
    try{
      for(const {item} of requests){item.busy=true;delete item.error}
@@ -185,7 +186,7 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
            version?'The last image is the version to revise. Preserve unaffected details. Revision: '+note:'Additional direction: '+note].filter(Boolean).join('\n')
          const result=await render(prompt,images,p.models?.[artist],stop.signal,usage=>{
            const log:Entry={at:Date.now(),by:'System',employee:artist,text:'Artwork production · '+item.name,usage,metrics:{stage:'writing',taskId:batch.task}}
-           if(batch.task){const t=db.task(batch.task);t.log.push(log);work.persist(t)}
+           if(batch.task&&!db.task(batch.task).chatId){const t=db.task(batch.task);t.log.push(log);work.persist(t)}
            else db.put('artUsage:'+p.id,[...db.get<Entry[]>('artUsage:'+p.id,[]),log])
          })
          const info=storeImage(db,p.id,batch.menu?menuFrame(result):result)

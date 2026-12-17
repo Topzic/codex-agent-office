@@ -5,7 +5,6 @@ import {join,resolve} from 'node:path'
 import type {Store} from './store.ts'
 import type {Project,Task} from '../src/domain.ts'
 import type {Batch} from '../src/soundTypes.ts'
-import type {Receipt} from './changes.ts'
 
 export type Asset={path:string,hash:string}
 const hash=(data:Buffer)=>createHash('sha256').update(data).digest('hex')
@@ -91,7 +90,7 @@ export function prepare(db:Store,p:Project,a:NonNullable<Task['audio']>){
  }))
 }
 const folders=['Assets/PinewaterAudio','Assets/PinewaterAudio/Resources']
-export function transfer(root:string,files:ReturnType<typeof prepare>,apply:()=>Receipt){
+export function transfer<T extends object>(root:string,files:ReturnType<typeof prepare>,apply:(assets:Asset[])=>T){
  const assets:Asset[]=[],created:string[]=[]
  try{
    for(const f of files){
@@ -105,7 +104,7 @@ export function transfer(root:string,files:ReturnType<typeof prepare>,apply:()=>
      }
    }
    checkAssets(root,assets)
-   return {...apply(),assets}
+   return {...apply(assets),assets}
  }catch(error){
    for(const a of assets.reverse()){
      try{

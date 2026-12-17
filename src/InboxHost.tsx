@@ -32,7 +32,11 @@ export function useInbox(state:Snapshot,onOpen:(item:Item)=>Promise<void>,show:(
  const [busy,wait]=useState(false)
  const projectId=state.projects.some(p=>p.id===project)?project:''
  const projects=state.projects.map(({id,name})=>({id,name}))
- const sources=useMemo(()=>enabled?state.tasks.filter(t=>!state.pendingArt?.some(a=>a.project===t.project&&a.task===t.id&&a.pending&&t.status==='draft')).map(taskSource):[],[state.tasks,state.pendingArt,enabled])
+ const sources=useMemo(()=>enabled?[
+   ...state.tasks.filter(t=>!state.pendingArt?.some(a=>a.project===t.project&&a.task===t.id&&a.pending&&t.status==='draft')).map(taskSource),
+   ...(state.chats??[]).flatMap(c=>c.question?[{project:c.project,id:c.id,title:c.title,status:'question',
+     reason:c.question.questions[0].question,owner:c.question.by,updated:c.updated}]:[])
+ ]:[],[state.tasks,state.pendingArt,state.chats,enabled])
  const audio=state.pendingAudio??[]
  const items=enabled?inbox(sources,audio,projectId,filter,state.pendingArt):[]
  const count=enabled?inbox(sources,audio,'','all',state.pendingArt).length:0

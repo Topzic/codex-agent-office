@@ -115,7 +115,7 @@ export function soundDesk(db:Work['db']){
  const pending=pendingBatches(db.get<Batch[]>(key,[])).length
  return {pending,ready:!!python()&&existsSync(python())}
 }
-export async function sounds(work:Work,b:Record<string,any>,signalControl=new AbortController(),assignment?:{id:string;count:number}){
+export async function sounds(work:Work,b:Record<string,any>,signalControl=new AbortController(),assignment?:{id:string;count:number;names?:string[]}){
  const db=work.db,p=db.project(text(b.project)),key='sounds:'+p.id
  if(!/^[a-zA-Z0-9-]+$/.test(p.id))throw Error('Invalid project.')
  const artist=teamFor(p).find(r=>r.department==='Audio')?.name
@@ -146,7 +146,7 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
    return {data:read(old,entry.index),recipe:old.clips[entry.index].recipe}
  }
  if(b.mode==='listen'&&batch)return (b.version===undefined?read(batch,b.index):previous(batch,b.index,b.version).data).toString('base64')
- if([...work.jobs.values()].some(job=>job.project===p.id&&job.stop!==signalControl))throw Error('Wait for active project work to finish.')
+ if([...work.jobs].some(([id,job])=>job.project===p.id&&!id.startsWith('thread:')&&!(id===assignment?.id&&job.stop===signalControl)))throw Error('Wait for active project work to finish.')
  if(b.mode==='enable'&&typeof b.enabled==='boolean'){
    db.put(key+':enabled',b.enabled);state.enabled=b.enabled;work.emit();return visible()
  }
@@ -221,7 +221,8 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
      renameSync(dest,join(root,id))
      if(!fork&&base.folder)base.revisionSent=true
      if(fork||base.folder)base.revision=(base.revision??0)+1
-     state.batches.unshift({id,brief,at:Date.now(),clips,parent:fork?undefined:base.id,origin:base.origin??base.id})
+     const chatTask=!fork&&base.chatTask
+     state.batches.unshift({id,brief,at:Date.now(),clips,parent:fork?undefined:base.id,origin:base.origin??base.id,...(chatTask?{chatTask}:{})})
      return save()
    }finally{if(existsSync(dest))rmSync(dest,{recursive:true,force:true})}
  }
@@ -244,8 +245,9 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
  }
  const viaBen=b.designer===true,stable=b.stable===true
  const signal=AbortSignal.any([signalControl.signal,AbortSignal.timeout(840000)])
- const job=assignment?.id??'audio:'+p.id
- if(!assignment)work.jobs.set(job,{project:p.id,stop:signalControl})
+ const ownJob=!assignment||!!assignment.names
+ const job=ownJob?'audio:'+p.id:assignment.id
+ if(ownJob)work.jobs.set(job,{project:p.id,stop:signalControl})
  const out=mkdtempSync(join(root,'render-'))
  try{
    let raw=b.recipes
@@ -267,6 +269,7 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
        original?'Original production brief: '+original.brief.slice(0,1600):'',
        flagged?'Preserve each take’s identity. Follow its own change first, then shared directions. Return each numeric slot in the matching clip.':'',
        flagged?'Revise only these flagged takes, one replacement per take: '+JSON.stringify(flagged):'',
+       assignment?.names?'Use each of these cue names once, in this order: '+JSON.stringify(assignment.names):'',
        'Director brief: '+brief
      ].join('\n')
      using temp=mkdtempDisposableSync(join(tmpdir(),'pine-sound-'))
@@ -289,6 +292,7 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
        raw=subset.map(i=>raw.find((r:any)=>r.slot===i))
      }
    }
+   if(assignment?.names)raw=raw.map((clip:Recipe,i:number)=>({...clip,name:assignment.names![i]}))
    if(assignment&&(raw.length!==assignment.count||new Set(raw.map((c:Recipe)=>c.name)).size!==raw.length))throw Error('Designer returned a different count or duplicate names. Review the production brief.')
    const recipes:Recipe[]=raw.map((r:any)=>recipe(r,library,stable))
    for(const r of recipes){
@@ -304,10 +308,10 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
    if(batch&&subset)return replace(batch,subset,recipes.map((recipe,i)=>({recipe,data:wav(join(out,i+'.wav')),notes:notes[subset[i]]})),id,brief,shared)
    const clips=recipes.map((recipe,i)=>({recipe,slot:id+':'+i,hash:hash(wav(join(out,i+'.wav')))}))
    renameSync(out,join(root,id))
-   state.batches.unshift({id,brief,at:Date.now(),clips})
+   state.batches.unshift({id,brief,at:Date.now(),clips,...(assignment?.names?{chatTask:assignment.id}:{})})
    return save()
  }finally{
-   if(!assignment)work.jobs.delete(job)
+   if(ownJob)work.jobs.delete(job)
    work.emit()
    if(existsSync(out))rmSync(out,{recursive:true,force:true})
  }

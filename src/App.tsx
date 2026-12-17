@@ -8,6 +8,10 @@ import {useAmbience} from './Ambience'
 import Plugins from './Plugins'
 import Onboarding from './Onboarding'
 import Talk from './Talk'
+import type {Chat} from './chatTypes'
+import Conversation from './Conversation'
+import ConversationComposer from './ConversationComposer'
+import {ConversationHistory,chatState as chatStateLabel} from './ConversationHistory'
 import {useVoices} from './VoicePlayer'
 import {TeamEditor} from './TeamEditor'
 import Dictation from './Dictation'
@@ -15,7 +19,7 @@ import {Notice} from './Notice'
 import type {Recovery} from './recovery'
 import {displayStatus,playtest,reviewReady} from './blockers'
 import Usage from './Usage'
-import {ChartColumn,ChevronLeft,ChevronRight} from 'lucide-react'
+import {ChartColumn,ChevronLeft,ChevronRight,SquarePen} from 'lucide-react'
 import {useState,useEffect,useRef,useMemo,lazy,Suspense} from 'react'
 import {ListChecks,Expand,Focus,FolderKanban,House,MessageCircle,Minus,MoonStar,Pause,Play,Plus,Settings2,Sun,Trophy,Users,X} from 'lucide-react'
 import '@fontsource/dm-sans/latin-400.css'
@@ -53,7 +57,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  function write(value:string|((prev:string)=>string)){
    setChatDrafts(old=>({...old,[snapshot.current]:typeof value==='function'?value(old[snapshot.current]??''):value}))
  }
- const [voiceShortcut,shortcut]=useState(false)
+ const [parent,continueFrom]=useState('')
  const [selected,select]=useState('')
  const [query,find]=useState('')
  const {sending,submit:submitDraft}=useSubmit(action,inspect)
@@ -75,6 +79,10 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    return check&&check.revision===t.revision?{...t,recovery:check.issue}:t
  })}),[snapshot,checks])
  const tasks=state.tasks.filter(t=>t.project===state.current)
+ const source=tasks.find(t=>t.id===parent&&!t.trashed&&!t.chatId)
+ const task=tasks.find(t=>t.id===selected)
+ const chats=(state.chats??[]).filter(c=>c.project===state.current)
+ const chat=chats.find(c=>c.id===(task?.chatId??selected))
  const previous=tasks.find(t=>t.id===trail.at(-1))
  function recover(source:Task|undefined,kind:string,target?:string){
    if(kind==='readiness'&&source){
@@ -101,14 +109,17 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    else if(kind==='team')navigate('Team')
  }
 
- const player=useVoices(state.current,roles,tasks,panel==='Task help'||panel==='Talk to Rowan'||panel==='Plugins'||panel==='Staff voices'||panel==='Office setup')
+ const player=useVoices(state.current,roles,tasks,panel==='Task help'||panel==='Manager'&&!!chat||panel==='Plugins'||panel==='Staff voices'||panel==='Office setup')
  const music=useDeskMusic(player.quiet)
  const [mic,setMic]=useState(()=>localStorage.getItem('office.mic')==='true'||(localStorage.getItem('office.mic')===null&&!!localStorage.getItem('pinewater.voices.v1')))
  const [detail,setDetail]=useState<PluginPage>()
  const setup=panel==='Office setup'
  const page=setup?detail:panel
  useEffect(()=>{if(localStorage.getItem('office.mic')===null)localStorage.setItem('office.mic',String(mic))},[mic])
- const ambience=useAmbience({weather:view.weather,working:tasks.some(t=>running(t.status)),quiet:player.quiet,settings:page==='Office ambience'})
+ const openChats=chats.filter(c=>['thinking','working','reviewing'].includes(c.phase))
+ const active=tasks.filter(t=>!t.chatId&&running(t.status))
+ const activeCount=active.length+openChats.length
+ const ambience=useAmbience({weather:view.weather,working:activeCount>0,quiet:player.quiet,settings:page==='Office ambience'})
  const [artTarget,setArtTarget]=useState('')
  useEffect(()=>{if(panel!=='Artwork production')setArtTarget('')},[panel])
  useEffect(()=>{
@@ -125,7 +136,11 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  useEffect(()=>{if(panel!=='Audio production')setSoundBatch('')},[panel])
  const [returnInbox,goingBack]=useState(false)
  const box=useInbox(state,async item=>{
-   if(item.category==='art'){
+   if(item.category==='question'){
+     const target=state.chats?.find(c=>c.project===item.project&&c.id===item.id)
+     if(!target)return
+     await inspectChat(target)
+   }else if(item.category==='art'){
      if(!state.pendingArt?.some(b=>b.project===item.project&&b.id===item.id&&b.pending))return
      if(state.current!==item.project)await action('switch',{id:item.project})
      openArt(item.id)
@@ -167,7 +182,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
    {page==='Action Inbox'&&<>{box.controls}{!setup&&box.content}</>}
-   {page==='Artwork production'&&current&&<ArtStudio project={current.id} initial={artTarget} task={tasks.find(t=>t.id===artTarget)} key={current.id+artTarget} action={action} inspect={inspect}/>}
+   {page==='Artwork production'&&current&&<ArtStudio project={current.id} initial={artTarget} tasks={tasks} task={tasks.find(t=>t.id===artTarget&&!t.chatId)} key={current.id+artTarget} action={action} inspect={inspect}/>}
    {page==='Audio production'&&current&&<SoundStudio initial={soundBatch} tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
    {page==='Dictation'&&<label>Enable dictation and voice chat<input type="checkbox" checked={mic} onChange={()=>togglePlugin('Dictation')}/></label>}
@@ -180,17 +195,18 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    if(panel==='Office setup')localStorage.setItem('office.setup.done','1')
    open(null)
  }
- const active=tasks.filter(t=>running(t.status))
  const waiting=tasks.filter(t=>!t.trashed&&['decision','implemented','draft','blocked'].includes(t.status))
- const task=tasks.find(t=>t.id===selected)
+ const answering=chats.filter(c=>c.question)
  const employee=roles.find(r=>'person:'+r.name===panel)
  const level=view.progress?levelOf(tasks):0
  const employees=roles.map(r=>{
    const job=active.find(t=>t.active.includes(r.name))
+   const conversation=openChats.find(c=>c.active.includes(r.name))
    const latest=tasks.find(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency'||t.recovery?.code==='art')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
    const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
-   const status=job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
-   return {...r,state:status,caption:latest?displayStatus(latest):status}
+   const status=conversation?(conversation.phase==='thinking'?'planning':conversation.phase==='reviewing'?'reviewing':'working'):
+     job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
+   return {...r,state:status,caption:conversation?chatStateLabel(conversation):latest?displayStatus(latest):status}
  })
  useEffect(()=>{
    const id=setInterval(()=>tick(Date.now()),2000)
@@ -202,7 +218,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    return ()=>clearTimeout(id)
  },[view,action])
  useEffect(()=>{
-   if(panel){dialog.current?.showModal();dialog.current?.scrollTo(0,0)}
+   if(panel){dialog.current?.showModal();if(!chat||panel!=='Manager')dialog.current?.scrollTo(0,0)}
    else dialog.current?.close()
    fail('')
  },[panel,selected])
@@ -228,20 +244,29 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const patch=(props:Partial<typeof view>)=>set(old=>({...old,...props}))
  const zoom=(step:number)=>set(old=>({...old,zoom:Math.min(2,Math.max(1,Math.round((old.zoom+step)*10)/10))}))
  function navigate(name:Panel|null){
-   if(name==='Manager')select('')
+   if(name==='Manager'){select('');continueFrom('')}
    if(name==='Team')find('')
    open(name)
  }
  async function inspect(t:Task){
    if(state.current!==t.project)await action('switch',{id:t.project})
-   select(t.id);open('Manager')
+   continueFrom('');select(t.id);open('Manager')
+ }
+ async function inspectChat(c:Chat){
+   if(state.current!==c.project)await action('switch',{id:c.project})
+   continueFrom('');select(c.id);open('Manager')
+ }
+ function chatHome(newChat:boolean){
+   navigate('Manager')
+   requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>(newChat?'.chat-compose textarea':'.chat-search input')?.focus())
  }
  async function submit(){
    if(!current){open('Projects');return}
    if(!draft.trim()){navigate('Manager');return}
    if(await submitDraft(current.id,draft))write(previous=>previous===draft?'':previous)
  }
- const compose=<Dictation help={!panel||panel==='Manager'?()=>{selectHelp('');open('Task help')}:undefined} mic={mic} talk={!panel||panel==='Manager'?()=>{shortcut(true);open('Talk to Rowan')}:undefined} key={JSON.stringify([state.current,panel,focus])} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
+ const compose=current?<ConversationComposer action={action} project={current} mic={mic} player={player} inspect={inspectChat} parent={source}/>:null
+ const classic=<Dictation label="Classic request" mic={mic} key={state.current} recording={player.record} current={!!current} draft={draft} write={write} sending={sending} submit={submit}/>
  const warning=error&&<Notice issue={issue} message={error} task={panel==='Manager'?task:undefined} tasks={tasks} dismiss={()=>fail('')} go={(kind,id)=>recover(panel==='Manager'?task:undefined,kind,id)}/>
  return <div className={focus?'studio focus':'studio'}>
   <header>
@@ -253,10 +278,10 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    </svg>Pinewater</div>
    <nav>{menu.map(([name,Icon])=><button key={name} aria-label={name} aria-current={(panel??'Office')===name?'page':undefined} onClick={()=>navigate(name==='Office'?null:name)}><Icon/><span>{name}</span></button>)}</nav>
 
-   <div className="end">{box.shortcut}<button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
+   <div className="end">{box.shortcut}<button className="live" onClick={()=>navigate('Manager')}><i/>{answering.length?answering.length+' to answer':waiting.length?waiting.length+' to review':activeCount?activeCount+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
   </header>
   <main>
-   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room art={state.artDesk} studio={state.soundDesk?.ready?state.soundDesk:undefined} music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
+   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room art={state.artDesk} studio={state.soundDesk?.ready?state.soundDesk:undefined} music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:activeCount>0}} select={navigate} scale={zoom}/></Suspense>
    <div className="tools lighting">
      <button title="Afternoon" aria-pressed={view.period==='afternoon'} onClick={()=>patch({period:'afternoon'})}><Sun/>Day</button>
      <button aria-pressed={view.period==='night'} onClick={()=>patch({period:'night'})}><MoonStar/>Night</button>
@@ -279,11 +304,15 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
   </main>
   <footer>
     <button className="identity" onClick={()=>navigate('Manager')}><Portrait/><span>Rowan<small>Studio manager</small></span></button>
-    {compose}
+    {current?!panel&&<ConversationComposer compact action={action} project={current} chat={chat} parent={source} mic={mic} player={player} inspect={inspectChat}/>:<button className="primary" onClick={()=>open('Projects')}>Add a project to start chatting</button>}
     <button className="demo" onClick={()=>open('Projects')}><span>{current?.name??'Add project'}<small>{current?teamName:'Choose a folder'}</small></span></button>
   </footer>
-  <dialog ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
-   <section className="sheet"><div className="title"><h1>{employee?.name??panel}</h1><button aria-label="Close" onClick={close}><X/></button></div>
+  <dialog className={panel==='Manager'&&chat?'chat-open':undefined} ref={dialog} aria-label={employee?.name??panel??'Office'} onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
+   <section className="sheet"><div className="title">
+     {panel==='Manager'&&chat?<><button onClick={()=>chatHome(false)}><ChevronLeft/>Chats</button>
+       <button onClick={()=>chatHome(true)}><SquarePen/>New chat</button></>:<h1>{employee?.name??panel}</h1>}
+     <button aria-label="Close" onClick={close}><X/></button>
+   </div>
    {warning}
    {box.enabled&&returnInbox&&panel!=='Action Inbox'&&<button className="back" onClick={()=>{goingBack(false);setTrail([]);open('Action Inbox')}}>← Return to Action Inbox</button>}
    {previous&&!(panel==='Manager'&&task?.id===previous.id)&&<button className="back" onClick={()=>{setTrail(old=>old.slice(0,-1));void inspect(previous)}}>← Return to previous task</button>}
@@ -293,20 +322,30 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    </>}
    {panel&&['Action Inbox','Artwork production','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
-   {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
-   {panel==='Talk to Rowan'&&current&&<Talk mic={mic} startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
-   {panel==='Manager'&&(task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
+   {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed&&!t.chatId),action,inspect}}/>}
+   {panel==='Manager'&&(chat&&current?<Conversation key={chat.id} chat={chat} taskId={task?.id} project={current} tasks={tasks} roles={roles} player={player} mic={mic} action={action} inspect={inspectChat} back={()=>navigate('Manager')}
+       media={(type,id)=>{if(type==='art')openArt(id);else{setSoundBatch(id);open('Audio production')}}}/>:
+     task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')} continueChat={()=>{continueFrom(task.id);select('')}}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>
+      {source&&<div className="bubble">Continue from “{source.request.slice(0,110)}” <button onClick={()=>continueFrom('')}>Remove context</button></div>}
+      {current?<>{compose}
+        <ConversationHistory key={current.id} chats={chats} inspect={inspectChat} action={action}/>
+      </>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
+      {current&&<details><summary>Classic assignment</summary>
+        {classic}
+        <small>Use the original workflow with an exact file list and assigned reviewers.</small>
+      </details>}
       {current&&state.soundDesk&&roles.some(r=>r.department==='Audio')&&<PreviewDraft key={current.id} project={current.id} action={action} inspect={inspect} artist={roles.find(r=>r.department==='Audio')!.name}/>}
-      {current?<>{compose}<small>Rowan drafts a plan with Codex. Review it before anyone starts work.</small></>:<button className="primary" onClick={()=>open('Projects')}>Connect a project</button>}
-      <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
-      {current&&<button onClick={()=>{shortcut(false);open('Talk to Rowan')}}>Talk to Rowan</button>}
-      <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
-      {[...waiting,...active,...tasks.filter(t=>!t.trashed&&['deferred','paused'].includes(t.status))].map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
+      <div className="row">
+        <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
+        <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
+        {tasks.some(t=>!t.trashed&&!t.chatId)&&<button onClick={()=>{selectHelp('');open('Task help')}}>Task help</button>}
+      </div>
+      {[...waiting,...active,...tasks.filter(t=>!t.trashed&&['deferred','paused'].includes(t.status))].filter(t=>!t.chatId).map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
       <button onClick={()=>open('Tasks')}>Browse previous work</button>
    </>)}
-   {panel==='Projects'&&<Projects state={state} action={action} done={()=>{select('');open('Manager')}}/>}
-   {panel==='Tasks'&&<Archive state={state} action={action} inspect={inspect}/>}
+   {panel==='Projects'&&<Projects state={state} action={action} done={()=>navigate('Manager')}/>}
+   {panel==='Tasks'&&<Archive state={state} action={action} inspect={inspect} inspectChat={inspectChat}/>}
    {panel==='Progress'&&<Progress tasks={tasks} roles={roles} action={action} inspect={inspect}/>}
    {panel==='Team'&&<>
      <div className="team-buttons"><button className="primary" onClick={()=>open('Progress')}><Trophy/>{level?'Studio level '+level:'Studio progress'}</button>

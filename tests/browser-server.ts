@@ -3,6 +3,22 @@ import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const office=createOffice(mkdtempSync(join(tmpdir(),'studio-browser-')),'dist',5193)
+office.service.chats.turn=async req=>{
+ req.onThread(req.thread??'fixture-thread')
+ if(req.mode==='plan'){
+   await req.ask([{id:'color',header:'Color',question:'Which color?',options:[
+     {label:'Blue (Recommended)',description:'Fits the lake.'},{label:'Green',description:'Match the trees.'}
+   ]}])
+   return {text:'',plan:'Update the lake color in README.md and check it.'}
+ }
+ if(req.prompt.startsWith('What is in the README?'))return {text:'The lake is cyan.'}
+ await req.tool('begin_task',{kind:'implementation',risk:'routine'})
+ const path='README.md'
+ const {hash}=JSON.parse(await req.tool('read_source',{path}))
+ await req.tool('edit_source',{path,hash,before:'cyan',after:'blue'})
+ await req.tool('report_checks',{result:'unverified',evidence:'Try the new shade.'})
+ return {text:'Updated the lake to blue.'}
+}
 office.service.work.run=async(_root,prompt,_signal,report)=>{
  await new Promise(resolve=>setTimeout(resolve,500))
  report('Codex finished · 200 output tokens',{input:1000,cached:300,output:200})

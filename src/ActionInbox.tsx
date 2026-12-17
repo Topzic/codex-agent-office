@@ -3,6 +3,7 @@ import './actionInbox.css'
 
 const categories: ReadonlyArray<[Filter, string]> = [
   ['all', 'All categories'],
+  ['question', 'Questions'],
   ['blocked', 'Blocked'],
   ['approval', 'Approval'],
   ['playtest', 'Playtest'],

@@ -370,6 +370,10 @@ export class Work {
      const p=this.db.project(source?.project??text(b.project))
      if(source?.art)throw Error('Open the linked artwork assignment from Artwork.')
      if(source?.audio)throw Error('Open the linked audio assignment from the sound desk.')
+     if(op==='soundPlan'){
+       const batch=this.db.get<{id:string;chatTask?:string}[]>('sounds:'+p.id,[]).find(row=>row.id===b.batch)
+       if(batch?.chatTask)return publicTask(this.db.task(batch.chatTask))
+     }
      const audio=op==='soundPlan'?attachment(this.db,p,text(b.batch)):undefined
      if(audio){
        const existing=this.db.tasks(p.id).find(x=>x.audio?.batch===audio.batch&&!['cancelled','rejected'].includes(x.status))
@@ -413,6 +417,7 @@ export class Work {
    const t=this.db.task(text(b.id)),p=this.db.project(t.project)
    const plan=planOf(t)
    const allowed=(...states:string[])=>{if(!states.includes(t.status))throw Error('Action unavailable for '+t.status)}
+   if(t.chatId && !['trash','mark'].includes(op))throw Error('Continue in the linked Rowan conversation.')
    if(op==='trash'){
      if(b.revision!==t.revision||typeof b.trashed!=='boolean')throw Error('Refresh the task before changing it.')
      if(running(t.status)||this.jobs.has(t.id))throw Error('Wait for work to finish before deleting a task.')
@@ -522,7 +527,7 @@ export class Work {
      }
      const feedback=text(b.feedback,12000)
      if(t.audio&&wantsNewAudio(feedback)&&!b.codeOnly)throw Error('Choose New sound previews or confirm a code-only revision.')
-     if([...this.jobs.values()].some(j=>j.project===p.id)||this.db.tasks().some(a=>a.id!==t.id&&running(a.status)&&planOf(a)?.kind==='implementation'))throw Error('Wait for other project work to finish.')
+     if([...this.jobs.values()].some(j=>j.project===p.id))throw Error('Wait for other project work to finish.')
      t.baseline=captureRevision(p.root,t.receipt,plan.files)
      t.continuation={key:planKey(plan),feedback}
      t.previous=t.receipt

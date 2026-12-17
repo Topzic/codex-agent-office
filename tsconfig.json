@@ -20,7 +20,7 @@
     "verbatimModuleSyntax": true
   },
   "include": [
-    "src","server","scripts/live-test.ts",
+    "src","server","scripts/live-test.ts","scripts/chat-*.ts",
     "tests",
     "playwright.config.ts"
   ]

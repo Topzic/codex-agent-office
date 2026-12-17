@@ -1,6 +1,6 @@
 import {localSpeech} from './localSpeech'
 import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {LifeBuoy,ArrowUp,Mic,Square,AudioLines} from 'lucide-react'
+import {LifeBuoy,ArrowUp,Mic,Square,ListChecks,Paperclip} from 'lucide-react'
 import './dictation.css'
 
 type Recognition={
@@ -30,15 +30,26 @@ type Props={
   write:Dispatch<SetStateAction<string>>
   submit:()=>void
   help?:()=>void
-  talk?:()=>void
+  label?:string
+  message?:{
+    placeholder:string
+    send:string
+    plan?:boolean
+    setPlan?:(plan:boolean)=>void
+    attach?:(file:File)=>void
+    blocked?:boolean
+    hideSend?:boolean
+  }
   startListening?:boolean
   chat?:boolean
   recording?:(active:boolean)=>void
   direct?:(text:string)=>void
 }
 
-export default function Dictation({mic,current,sending,draft,write,submit,chat,recording,direct,talk,help,startListening}:Props){
+export default function Dictation({mic,current,sending,draft,write,submit,chat,recording,direct,message,help,startListening,label}:Props){
   const input=useRef<HTMLInputElement>(null)
+  const multiline=useRef<HTMLTextAreaElement>(null)
+  const attachment=useRef<HTMLInputElement>(null)
   const active=useRef<Pick<Recognition,'stop'|'abort'>|null>(null)
   const [status,setStatus]=useState('')
   const [listening,listen]=useState(false)
@@ -76,7 +87,7 @@ export default function Dictation({mic,current,sending,draft,write,submit,chat,r
     const local=document.querySelector('meta[name=local-speech]')&&window.AudioWorkletNode&&navigator.mediaDevices?.getUserMedia
     if((!local&&!Speech)||!window.isSecureContext){
       setStatus('Use the microphone on your keyboard or type your request.')
-      input.current?.focus()
+      ;(multiline.current??input.current)?.focus()
       return
     }
     try{
@@ -138,16 +149,42 @@ export default function Dictation({mic,current,sending,draft,write,submit,chat,r
       session?.abort()
     }
   }
-  return <form className="dictation" onSubmit={e=>{e.preventDefault();if(!sending&&!active.current)submit()}}>
-    <input ref={input} aria-label={chat?'Question for Rowan':'Director request'} disabled={chat&&(sending||listening)} placeholder={chat?'Ask Rowan…':current?'Ask your manager anything…':'Add a project to start planning…'} value={draft} onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}/>
-    {help&&current&&<button className="dictate" type="button" title="Ask Rowan for task help" aria-label="Ask Rowan for task help" disabled={listening||sending} onClick={help}><LifeBuoy size={19}/></button>}
-    {mic&&current&&talk&&<button className="dictate speak-rowan" type="button" aria-label="Speak to Rowan" title="Speak to Rowan without starting a plan" disabled={listening||sending} onClick={talk}>
-      <AudioLines size={21}/>
+  const disabled=sending||listening||message?.blocked
+  const send=message?.send??(chat?'Ask Rowan':current?'Draft plan':'Add project')
+  const name=label??(chat?'Question for Rowan':'Director request')
+  return <form className={'dictation'+(message?' chat-compose':'')} onSubmit={e=>{e.preventDefault();if(!disabled&&!active.current)submit()}}>
+    {message?<textarea ref={multiline} aria-label={name} rows={1} disabled={sending||listening}
+      placeholder={message.placeholder} value={draft}
+      onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}
+      onKeyDown={e=>{
+        if(!message.hideSend&&e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){
+          e.preventDefault()
+          e.currentTarget.form?.requestSubmit()
+        }
+      }}
+      onPaste={e=>{
+        const file=e.clipboardData.files[0]
+        if(file&&message.attach){e.preventDefault();message.attach(file)}
+      }}/>:
+    <input ref={input} aria-label={name} disabled={chat&&(sending||listening)} placeholder={chat?'Ask Rowan…':current?'Ask your manager anything…':'Add a project to start planning…'} value={draft} onChange={e=>{write(e.target.value);if(!listening)setStatus('')}}/>}
+    {message?.setPlan&&<button className="mode-switch" type="button" aria-label="Plan mode" aria-pressed={message.plan}
+      title={message.plan?'Plan mode on. Review a plan before work starts.':'Plan mode off. Instructions can start work immediately.'}
+      disabled={listening||sending} onClick={()=>message.setPlan?.(!message.plan)}>
+      <ListChecks/><span>Plan</span><span>{message.plan?'On':'Off'}</span>
     </button>}
+    {message?.attach&&<>
+      <input type="file" hidden ref={attachment} aria-label="Choose attachment" accept="image/png,image/jpeg,image/webp,text/*,.md,.json,.ts,.cs,.tsx,.js,.csv,.log" onChange={e=>{
+        const file=e.currentTarget.files?.[0]
+        e.currentTarget.value=''
+        if(file)message.attach?.(file)
+      }}/>
+      <button className="dictate" type="button" disabled={sending||listening} title="Attach a screenshot or text file" aria-label="Attach file" onClick={()=>attachment.current?.click()}><Paperclip/></button>
+    </>}
+    {help&&current&&<button className="dictate" type="button" title="Ask Rowan for task help" aria-label="Ask Rowan for task help" disabled={listening||sending} onClick={help}><LifeBuoy size={19}/></button>}
     {mic&&current&&<button className="dictate" type="button" aria-label={listening?'Stop dictation':'Dictate request'} aria-pressed={listening} disabled={sending} title={listening?'Stop dictation':document.querySelector('meta[name=local-speech]')?'Transcribe on your Pinewater PC after stopping.':'Dictate with your browser. Audio may be processed by its speech service.'} onClick={toggle}>
       {listening?<Square fill="currentColor" size={16}/>:<Mic size={20}/>}
     </button>}
-    <button disabled={sending||listening} aria-label={chat?'Ask Rowan':current?'Draft plan':'Add project'} title={chat?'Ask Rowan':'Draft a plan'}><ArrowUp/></button>
+    {!message?.hideSend&&<button disabled={disabled} aria-label={send} title={send}><ArrowUp/></button>}
     {status&&<span className="dictation-note" role="status">{status}</span>}
   </form>
 }

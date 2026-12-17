@@ -50,7 +50,8 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
  const api=(mode:string,body={})=>request('sounds',{mode,project,...body})
  const pending=studio?.batches.filter(b=>!b.dismissed&&(!b.folder||(!b.revisionSent&&b.clips.some(c=>c.decision==='revise'))))??[]
  const label=(b:Batch)=>b.dismissed?'Skipped':b.folder?pending.includes(b)?'Revisions due':'Exported':'Pending'
- const batch=studio?.batches.find(a=>a.id===current)??studio?.batches.find(a=>!!current&&a.origin===current)??pending[0]??studio?.batches[0]
+ const batch=studio?.batches.find(a=>a.id===current)??studio?.batches.find(a=>!!current&&(a.chatTask===current||a.origin===current))??pending[0]??studio?.batches[0]
+ const conversation=tasks.find(t=>t.chatId&&t.id===batch?.chatTask)
  const artist=studio?.artist
  const locked=!!batch?.folder
  const key=batch?.id??''
@@ -184,6 +185,7 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
        <small>Local AI needs the downloaded Small-SFX model. Check source rights before using any take.</small>
      </>}
      {batch&&<>
+       {conversation&&<button disabled={busy} onClick={()=>void inspect(conversation)}>Return to chat</button>}
        <small>{pending.length} pending batches · Drafts are saved in this browser. Approvals are saved on the office PC.</small>
        <div className="take-bulk">
          <button disabled={busy||!next||next.id===batch.id} onClick={()=>select(next.id)}>Next pending</button>
@@ -267,6 +269,9 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
          {!!approved.length&&<button className="primary" disabled={busy} onClick={()=>{if(!unpicked.length||window.confirm('Export only the approved takes and skip the '+unpicked.length+' undecided? Revision requests stay available.'))exportSelection(false)}}>Export {approved.length} approved WAV{approved.length===1?'':'s'}</button>}
          {!approved.length&&!flags.length&&!unpicked.length&&!batch.dismissed&&<button disabled={busy} onClick={()=>run('dismiss',{...target,confirm:true})}>Finish without keeping any takes</button>}
          <small>Export finalizes the selection for handoff. Marked revisions can be sent separately. No Unity changes.</small>
+       </>:conversation?<><small>The approved WAVs are ready for Rowan.</small>
+         <button className="primary" disabled={busy} onClick={()=>void inspect(conversation)}>Review in chat</button>
+         <details><summary>Private export folder</summary>{batch.folder}</details>
        </>:<>
          <strong>Approved · {linked?'Linked to Manager':'Ready for handoff'}</strong>
          {!linked&&<label className="column">When should these play? (optional)<input value={usage} onChange={e=>update({usage:e.target.value})} placeholder="For example, when a creature spots the player"/></label>}

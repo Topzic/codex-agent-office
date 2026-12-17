@@ -4,7 +4,8 @@ import {join} from 'node:path'
 import type {ArtAttachment,ArtBatch} from '../src/artTypes.ts'
 import type {Task,Project,Plan} from '../src/domain.ts'
 import type {Store,RecordTask} from './store.ts'
-import {cleanAudio,type Receipt} from './changes.ts'
+import {cleanAudio} from './changes.ts'
+import type {Asset} from './audioTransfer.ts'
 import {checkArtwork,digest,readSimple,secureDirectory,stored} from './artFiles.ts'
 
 export function attachment(batch:ArtBatch):ArtAttachment{
@@ -52,8 +53,8 @@ export function checkArt(db:Store,p:Project,t:RecordTask,plan:Plan){
  if(t.audio||plan.kind!=='implementation'||p.preset!=='game'||plan.files.some(f=>/^Assets[\\/]PinewaterArt(?:\.meta|[\\/]|$)/i.test(f)))throw Error('Keep artwork attachments separate from the implementation text files.')
  if(!t.previous)prepare(db,p,t)
 }
-export function applyArt(db:Store,p:Project,t:RecordTask,apply:()=>Receipt):Receipt{
- const files=prepare(db,p,t),assets:{path:string;hash:string}[]=[]
+export function applyArt<T extends object>(db:Store,p:Project,t:RecordTask,apply:(assets:Asset[])=>T){
+ const files=prepare(db,p,t),assets:Asset[]=[]
  let created=false
  try{
    for(const f of files){
@@ -64,7 +65,7 @@ export function applyArt(db:Store,p:Project,t:RecordTask,apply:()=>Receipt):Rece
      if(f.path===dir+'.meta'){mkdirSync(join(p.root,dir));created=true}
    }
    checkArtwork(p.root,assets)
-   const result=apply()
+   const result=apply(assets)
    return {...result,assets:[...(t.priorWork?.assets??[]),...assets]}
  }catch(e){
    for(const a of assets.reverse()){

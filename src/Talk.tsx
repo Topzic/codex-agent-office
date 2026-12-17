@@ -9,11 +9,12 @@ import type {useVoices} from './VoicePlayer'
 import './talk.css'
 
 type Message={speaker:'Director'|'Rowan';message:string}
-export default function Talk({mic,project,player,plugins,back,startListening,help,openArt}:{openArt?:(task:string)=>void;help?:{initial?:string;tasks:Task[];action:Action;inspect:(task:Task)=>void};mic:boolean;startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
+// Classic assignment diagnostics only. Normal chat is a persistent conversation.
+export default function Talk({mic,project,player,plugins,back,startListening,help,openArt}:{openArt?:(task:string)=>void;help:{initial?:string;tasks:Task[];action:Action;inspect:(task:Task)=>void};mic:boolean;startListening:boolean;project:string;player:ReturnType<typeof useVoices>;plugins:()=>void;back:()=>void}){
  const [proposal,preview]=useState<{id:string;patch:string;report:string;task:string;revision:number}>()
  const [saved,setSaved]=useState(false)
  async function fix(apply=false){
-   if(!help||!task||pending||!canRepair||apply&&!currentProposal)return
+   if(!task||pending||!canRepair||apply&&!currentProposal)return
    if(apply&&!confirm('Apply this exact patch to Pinewater source on the office PC? Review every change first. A rebuild and restart are separate.'))return
    wait(true);fail('')
    try{
@@ -21,8 +22,8 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
      preview(apply?undefined:{...result,task:task.id,revision:task.revision});setSaved(apply)
    }catch(e){fail((e as Error).message)}finally{wait(false)}
  }
- const [chosen,pick]=useState(()=>help?.initial??help?.tasks.find(t=>t.status==='blocked')?.id??help?.tasks[0]?.id)
- const task=help?.tasks.find(t=>t.id===chosen)
+ const [chosen,pick]=useState(()=>help.initial??help.tasks.find(t=>t.status==='blocked')?.id??help.tasks[0]?.id)
+ const task=help.tasks.find(t=>t.id===chosen)
  const check=useReadiness(task)
  const earlier=task?.log.findLast(e=>e.by==='Rowan help')
  const canRepair=!!earlier&&task?.log.at(-1)===earlier&&!saved&&!check.checking&&!check.docs
@@ -39,7 +40,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
  useEffect(()=>()=>{active.current?.abort();player.stop()},[])
  useEffect(()=>{if(history.length||active.current)end.current?.scrollIntoView({block:'nearest'})},[history,pending])
  async function deferDocs(){
-   if(!help||!task||pending||!check.docs||hasPlanEdits(task))return
+   if(!task||pending||!check.docs||hasPlanEdits(task))return
    wait(true);fail('');player.stop();preview(undefined)
    try{
      const next:Task=await help.action('deferDocs',{id:task.id,revision:task.revision,files:check.docs})
@@ -51,7 +52,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
    }finally{wait(false)}
  }
  async function ask(question=draft){
-   if(pending||check.checking||(help&&!task)||!question.trim()||active.current)return
+   if(pending||check.checking||!task||!question.trim()||active.current)return
    if(question.length>2400){write(question);fail('Keep each question under 2,400 characters.');return}
    preview(undefined);setSaved(false);player.stop()
    const controller=new AbortController()
@@ -69,7 +70,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
  }
  return <section className="talk">
    <button onClick={back}>← Manager</button>
-   {help?<><small>Rowan reads the selected plan and recent log. Questions use Codex. Diagnoses are saved on idle tasks. You choose what runs.</small>
+   <small>Rowan reads the selected plan and recent log. Questions use Codex. Diagnoses are saved on idle tasks. You choose what runs.</small>
     <select aria-label="Task to diagnose" value={chosen??''} disabled={pending} onChange={e=>{preview(undefined);setSaved(false);pick(e.target.value);update([]);write('');fail('');player.stop()}}>
      {help.tasks.map(t=><option key={t.id} value={t.id}>{displayStatus(t)} · {t.request.slice(0,95)}</option>)}
     </select>
@@ -99,7 +100,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
        <small>Rowan inspects a copy of Pinewater source. Review the exact patch before applying. No project edits.</small></>}
       {canRepair&&currentProposal&&<><p>{currentProposal.report}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'40vh',overflow:'auto'}}>{currentProposal.patch}</pre><button disabled={pending} onClick={()=>void fix(true)}>Apply reviewed app fix</button></>}
       {saved&&<strong>Source updated. Test, rebuild and restart Pinewater to activate.</strong>}
-    </>:<small>No tasks available in this project.</small>}</>:<small>Only Rowan replies. Each question uses Codex and a short project status summary. No assignments or changes. Closing clears the conversation.</small>}
+    </>:<small>No classic assignments available in this project.</small>}
    {(!player.config.enabled||player.config.muted)&&<button onClick={plugins}>Enable spoken replies in Plugins</button>}
    <div className="talk-log" aria-live="polite">
      {history.map((m,i)=><div className="bubble" key={i}><strong>{m.speaker==='Rowan'?'Rowan':'You'}</strong><p>{m.message}</p></div>)}
@@ -107,7 +108,7 @@ export default function Talk({mic,project,player,plugins,back,startListening,hel
      <div ref={end}/>
    </div>
    {error&&<small role="alert">{error}</small>}
-   <Dictation mic={mic} startListening={startListening} current sending={pending||check.checking} draft={draft} write={write} submit={()=>void ask()} chat
+   <Dictation mic={mic} startListening={startListening} current sending={!task||pending||check.checking} draft={draft} write={write} submit={()=>void ask()} chat
      recording={player.record} direct={direct&&!draft.trim()?q=>void ask(q):undefined}/>
    {mic&&document.querySelector('meta[name=local-speech]')&&<label>Send speech when I stop recording
      <input type="checkbox" checked={direct} disabled={pending||player.quiet} onChange={e=>enable(e.target.checked)}/>

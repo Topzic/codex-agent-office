@@ -77,9 +77,11 @@ test('full manager and office walkthrough',async({page})=>{
  await expect(page.getByLabel('Team preset')).toBeEnabled()
  await page.locator('dialog').getByRole('button',{name:'Add project'}).click()
  const dialog=page.locator('dialog')
- await dialog.getByLabel('Director request').fill('Investigate')
+ await dialog.getByText('Classic assignment',{exact:true}).click()
+ const legacy=dialog.locator('details').filter({hasText:'Classic assignment'})
+ await legacy.getByLabel('Classic request').fill('Investigate')
  await page.evaluate(()=>document.querySelector('meta[name=local-speech]')?.remove())
- await dialog.getByRole('button',{name:'Dictate request'}).click()
+ await legacy.getByRole('button',{name:'Dictate request'}).click()
  await expect(dialog.getByRole('button',{name:'Draft plan'})).toBeDisabled()
  await page.evaluate(()=>{
    const mic=(window as any).mic
@@ -88,7 +90,7 @@ test('full manager and office walkthrough',async({page})=>{
    mic.onresult(event)
  })
  await dialog.getByRole('button',{name:'Stop dictation'}).click()
- await expect(dialog.getByLabel('Director request')).toHaveValue('Investigate the header color')
+ await expect(legacy.getByLabel('Classic request')).toHaveValue('Investigate the header color')
  await dialog.getByRole('button',{name:'Draft plan'}).click()
  await expect(page.getByText('Approve research')).toBeVisible()
  await snap('plan')
@@ -281,7 +283,8 @@ test('full manager and office walkthrough',async({page})=>{
  await click('Close')
  await click('Manager')
  const request='Check editor availability'
- await dialog.getByLabel('Director request').fill(request)
+ await dialog.getByText('Classic assignment',{exact:true}).click()
+ await dialog.getByLabel('Classic request').fill(request)
  await dialog.getByRole('button',{name:'Draft plan'}).click()
  await click('Approve research')
  const blocker=dialog.locator('.blocker').first()

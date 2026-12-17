@@ -111,12 +111,12 @@ function git(root:string,args:string[],opts:Options={}):string{
   return r.stdout
 }
 
-function repository(root:string,paths:string[]):Repository|null{
+function repository(root:string,paths:string[],scoped=false):Repository|null{
   const top=git(root,['rev-parse','--show-toplevel'],{discover:true}).trimEnd()
   if(!top)return null
   const head=git(root,['rev-parse','--verify','--quiet','HEAD'],{optional:true}).trim()
   const branch=git(root,['symbolic-ref','-q','HEAD'],{optional:true}).trim()
-  const status=git(root,['status','--porcelain=v1','-z','--untracked-files=all','--no-renames'])
+  const status=git(root,['status','--porcelain=v1','-z','--untracked-files=all','--no-renames',...(scoped?['--',...paths]:[])])
   const index=paths.length?git(root,['ls-files','--stage','-z','--',...paths]):''
   return {top,head,branch,status,index}
 }
@@ -132,17 +132,21 @@ export class PendingFiles extends Error {
   }
 }
 
-function clean(root:string,paths:string[],owned:Edit[]=[]){
+function checkTargets(root:string,paths:string[]){
   if(!paths.length)return
   const ignored=git(root,['check-ignore','-z','--stdin'],{input:paths.join('\0')+'\0',optional:true})
   if(ignored)fail('Protected ignored file: '+ignored.split('\0')[0])
+  const flags=git(root,['ls-files','-v','-z','--',...paths])
+  if(flags.split('\0').some(line=>line && !line.startsWith('H ')))fail('Protected Git index flags. Cannot safely edit the selected files.')
+}
+
+function clean(root:string,paths:string[],owned:Edit[]=[]){
+  checkTargets(root,paths)
   // Only the working edits attested by the previous receipt may be dirty.
   // An empty path list would make Git inspect unrelated files.
   const extra=paths.filter(path=>!owned.some(edit=>edit.path===path))
   const dirty=extra.length?git(root,['status','--porcelain=v1','-z','--ignored','--untracked-files=all','--no-renames','--',...extra]):''
   if(dirty)throw new PendingFiles(dirty)
-  const flags=git(root,['ls-files','-v','-z','--',...paths])
-  if(flags.split('\0').some(line=>line && !line.startsWith('H ')))fail('Protected Git index flags. Cannot safely edit the selected files.')
 }
 
 export function cleanAudio(root:string,paths:string[]){
@@ -328,6 +332,54 @@ function write(root:string,file:Snapshot,edit:Edit){
 
 export function applyChanges(root:string,baseline:Baseline,input:Edit[]):Receipt{
   return writeApproved(root,baseline,planned(baseline,input))
+}
+
+// Interactive edits bind one read to one replacement. They may start from
+// local changes, so their working copy receipt is not commit authority.
+export function captureLiveFile(root:string,input:string):Baseline{
+  const dir=project(root),path=exactPath(input)
+  validateText(path,'')
+  const file=snapshot(dir,path)
+  const state=repository(dir,[path],true)
+  if(state){
+    checkTargets(dir,[path])
+    if(file.content===null&&state.status)fail('File was deleted locally. Choose a different path: '+path)
+  }
+  return {root:dir,files:[file],git:state}
+}
+
+export function applyLiveFile(current:Baseline,baseline:Baseline,input:Edit):Receipt{
+  const file=current.files[0]
+  if(current.root!==baseline.root||file.path!==input.path)fail('Project or file changed. Read the file again.')
+  const fresh=planned(current,[input])[0]
+  if(!fresh)fail('Replacement made no change: '+input.path)
+  const edits=planned(baseline,[fresh])
+  const patch=patchFor(baseline,edits)
+  write(current.root,file,fresh)
+  const mode=file.mode||snapshot(current.root,file.path).mode
+  return {baseline,edits,modes:[mode],patch}
+}
+
+// Only clean initial snapshots can be staged as whole files. Validate the
+// original index entries before combining them into one private-index receipt.
+export function reviewLiveFiles(root:string,parts:Receipt[]):Receipt{
+  if(!parts.length)throw Error('No changes to commit.')
+  const dir=project(root),files=parts.map(part=>part.baseline.files[0])
+  const paths=unique(files.map(file=>file.path))
+  const state=repository(dir,paths,true)
+  if(!state)throw Error('The project is not in Git. Changes remain uncommitted.')
+  checkTargets(dir,paths)
+  for(const {baseline} of parts){
+    const path=baseline.files[0].path,initial=baseline.git
+    if(initial?.status)fail('Existing local changes in '+path+'. Review and commit manually.')
+    if(baseline.root!==dir||!initial||initial.top!==state.top||initial.branch!==state.branch||
+      initial.head!==state.head||indexEntry(initial,path)!==indexEntry(state,path))
+      fail('Repository or staged scope changed. Review and commit manually.')
+  }
+  const receipt={baseline:{root:dir,git:state,files},edits:parts.flatMap(p=>p.edits),
+    modes:parts.flatMap(p=>p.modes),patch:parts.map(p=>p.patch).join('')}
+  diff(dir,receipt)
+  return receipt
 }
 
 export function applyRevision(root:string,previous:Receipt,current:Baseline,input:Edit[]):Receipt{

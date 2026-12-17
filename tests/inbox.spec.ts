@@ -99,7 +99,7 @@ test('A lost response uses the same request id after reload and a new id after s
  const ids:string[]=[]
  await page.route('**/api',route=>{
    const data=route.request().postDataJSON()
-   if(data.op==='request'){
+   if(data.op==='chatSend'){
      ids.push(data.submissionId)
      if(ids.length===1)return route.abort()
      return route.fulfill({json:{result:{id:'retry',project:'desk'}}})

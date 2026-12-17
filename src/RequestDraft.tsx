@@ -5,7 +5,7 @@ import type {Task} from './domain'
 // Keep only a digest and random id in the tab while a submission is unacknowledged.
 // Non-secure HTTP and browsers without session storage still deduplicate across remounts.
 const pendingTickets=new Map<string,string>()
-async function submission(key:string){
+export async function submission(key:string){
  let slot=''
  try{
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))

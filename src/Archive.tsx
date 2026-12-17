@@ -8,12 +8,15 @@ import {diffLines} from 'diff'
 import {awarded, reportText, planOf, running, type Plan, type Snapshot, type Task} from './domain'
 import {rolesFor, type Role} from './roles'
 import {Recommendations} from './Manager'
+import {ConversationHistory} from './ConversationHistory'
+import type {Chat} from './chatTypes'
 import './archive.css'
 
 type Props = {
   state: Snapshot
   action: (op: string, data?: Record<string,unknown>) => Promise<any>
   inspect: (task: Task) => void
+  inspectChat:(chat:Chat)=>void
 }
 type NameOf = (task: Task) => string
 type Period = 'Weekly' | 'Monthly'
@@ -44,6 +47,7 @@ function elapsed(t:Task) {
 }
 
 function describePlan(p:Plan) {
+  if(!p.agents.length)return p.body
   const mode=p.kind==='audio'?p.count+' private previews · Director audition':p.combined?'Combined review and testing · One independent reviewer · Local summary':p.discovery?'One researcher, then Rowan':p.kind==='implementation'?'Two independent checks · Rowan handles exceptions':'Two independent checks and Rowan’s report'
   return [p.kind, 'Team · '+p.agents.join(', '),mode,p.files.length ? 'Files · '+p.files.join(', ') : '', '',p.body].join('\n')
 }
@@ -178,16 +182,18 @@ function RecordView({task:t, tasks, action, inspect, name, open, back}:{task:Tas
       <small>Requested {format(t.created)}</small>
       <small>{t.finished?'Finished':'Last activity'} {format(activity(t))} · {elapsed(t)} elapsed</small>
       {t.parent && <button onClick={()=>open(t.parent!)}>View source record <ChevronRight/></button>}
-      <Blocker task={t} action={action} inspect={inspect}/>
-      <Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>
+      {!t.chatId&&<Blocker task={t} action={action} inspect={inspect}/>}
+      {!t.chatId&&<Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>}
       {reportText(t) && <Markdown source text={reportText(t)}/>}
       {t.commit && <small>Commit <code>{t.commit}</code></small>}
       <div className="ar-row">
+        {t.chatId?<button className="primary" onClick={()=>inspect(t)}>Open conversation</button>:<>
         {t.status!=='blocked'&&t.recovery?.code!=='dependency'&&<button className="primary" onClick={()=>inspect(t)}>Open in Manager</button>}
         <button disabled={pending} onClick={()=>void duplicate('reopen')}>Reopen</button>
         <button disabled={!t.plans.length||pending} onClick={()=>void duplicate('copy')}>Duplicate plan</button>
+        </>}
       </div>
-      <small>Reopening or copying creates a draft for fresh approval.</small>
+      {!t.chatId&&<small>Reopening or copying creates a draft for fresh approval.</small>}
       {error&&<small role="alert">{error}</small>}
     </div>
     <div>
@@ -230,7 +236,8 @@ function useMatches(search:string, action:Props['action']) {
 
 const presets = {game:rolesFor('game'),general:rolesFor('general')}
 
-export default function Archive({state,action,inspect}:Props) {
+export default function Archive({state,action,inspect,inspectChat}:Props) {
+  const [chats,showChats]=useState(false)
   const initial = {project:state.current, category:categories[0], query:'', employee:'',department:'',role:'',tag:'',status:'',from:'',to:'',favorite:false,pin:false}
   const [trash,setTrash]=useState(false)
   const [filter,setFilter] = useState(initial)
@@ -272,7 +279,17 @@ export default function Archive({state,action,inspect}:Props) {
   function reset() {setFilter(initial);report(undefined)}
   useEffect(()=>{if(selected)top.current?.scrollIntoView({block:'start'})},[selected])
   return <div className="archive" ref={top}>
-    {selectedTask?<RecordView key={selected} task={selectedTask} tasks={state.tasks} action={action} inspect={inspect} name={name} open={select} back={()=>select('')}/>:<>
+    {!selectedTask&&<div className="row chat-tabs">
+      <button aria-pressed={!chats} onClick={()=>showChats(false)}>Assignments</button>
+      <button aria-pressed={chats} onClick={()=>showChats(true)}>Chats</button>
+    </div>}
+    {chats?<>
+      <select aria-label="Project" value={filter.project} onChange={e=>change({project:e.target.value})}>
+        <option value="">All projects</option>
+        {state.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <ConversationHistory chats={(state.chats??[]).filter(c=>!filter.project||c.project===filter.project)} action={action} inspect={inspectChat}/>
+    </>:selectedTask?<RecordView key={selected} task={selectedTask} tasks={state.tasks} action={action} inspect={inspect} name={name} open={select} back={()=>select('')}/>:<>
       <input type="search" aria-label="Search tasks" value={filter.query} placeholder="Search requests, decisions and reports…" onChange={e=>change({query:e.target.value})}/>
       <div className="ar-grid">
         <select aria-label="Project" value={filter.project} onChange={e=>change({project:e.target.value,role:'',employee:'',department:'',tag:''})}>
