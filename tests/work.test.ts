@@ -465,18 +465,116 @@ test('feedback returns to the original writer then both checks and an immediate 
  assert.ok(finished.log.some(e=>e.text==='Tried and approved'))
  assert.throws(()=>f.action('requestFix',finished,{feedback:'More'}))
 })
-test('scope expansion returns a draft to the director without applying writer edits',async()=>{
+test('a blocked correction keeps the original work and requests permission without calling the planner',async()=>{
  using f=fixture()
  const draft=await f.draft(build)
  f.scripts.push(answer([edit]),pass,pass,summary)
  const first=await f.done(f.action('approve',draft))
- f.scripts.push(JSON.stringify({blocked:true,report:'Need another file',edits:[]}),JSON.stringify({...build,files:['sample.txt','other.txt']}))
+ f.scripts.push(JSON.stringify({blocked:true,report:'Need another file',requiredFiles:['other.txt'],edits:[]}))
  const next=await f.done(f.action('requestFix',first,{feedback:'Add new scope'}))
- assert.equal(next.status,'draft')
- assert.equal(f.calls.at(-1)?.name,'Rowan')
+ assert.equal(next.status,'blocked')
+ assert.equal(next.plans.length,1)
+ assert.equal(f.calls.at(-1)?.name,'Theo')
  assert.equal(readFileSync(join(f.root,'sample.txt'),'utf8'),edit.content)
  assert.equal(existsSync(join(f.root,'other.txt')),false)
  assert.throws(()=>f.action('finishTask',next))
+ const {readiness}=await import('../server/recovery.ts')
+ const check=()=>{const t=f.db.task(next.id);return readiness(f.work,t,t.revision).issue!}
+ const ask=check()
+ assert.deepEqual(ask.files,['other.txt'])
+ const before=f.calls.length
+ const held=f.action('declineScope',next,{requestKey:ask.requestKey})
+ assert.equal(check().declined,true)
+ assert.equal(f.calls.length,before)
+ assert.throws(()=>f.action('resolveScope',held,{requestKey:ask.requestKey,files:['other.txt'],confirm:true}))
+ const requestKey=check().requestKey
+ assert.throws(()=>f.action('resolveScope',held,{requestKey,files:['wrong.txt'],confirm:true}))
+ assert.throws(()=>f.action('resolveScope',held,{requestKey,files:['other.txt']}))
+ assert.equal(f.calls.length,before)
+ f.scripts.push(answer([{path:'other.txt',content:'done'}]),pass,pass,summary)
+ const resolved=await f.done(f.action('resolveScope',held,{requestKey,files:['other.txt'],confirm:true}))
+ assert.equal(resolved.status,'decision',JSON.stringify(resolved.log.slice(-2)))
+ assert.match(f.calls[before].prompt,/Add new scope/)
+ assert.equal(readFileSync(join(f.root,'other.txt'),'utf8'),'done')
+ assert.equal(readFileSync(join(f.root,'sample.txt'),'utf8'),edit.content)
+ assert.equal(f.db.tasks().length,1)
+ assert.throws(()=>f.action('resolveScope',held,{requestKey,files:['other.txt'],confirm:true}))
+})
+
+test('expanded permission cannot be replayed after changes to a requested file or used for a protected path',async()=>{
+ const {readiness}=await import('../server/recovery.ts')
+ for(const file of ['extra.txt','../secret.txt']){
+   using f=fixture()
+   const draft=await f.draft(build)
+   f.scripts.push(JSON.stringify({blocked:true,report:'Need one extra path',requiredFiles:[file],edits:[]}))
+   const blocked=await f.done(f.action('approve',draft))
+   const {requestKey,actions,files}=readiness(f.work,blocked,blocked.revision).issue!
+   if(file==='extra.txt'){
+     assert.ok(requestKey)
+     writeFileSync(join(f.root,file),'new file')
+   }else assert.ok(!actions.includes('resolveScope'))
+   assert.throws(()=>f.action('resolveScope',blocked,{requestKey,files,confirm:true}))
+   assert.equal(f.calls.length,2)
+ }
+})
+
+test('misrouted media and unsupported binaries stop before calling the writer',async()=>{
+ using f=fixture()
+ const {readiness}=await import('../server/recovery.ts')
+ for(const [path,code] of [['menu.PNG','art'],['sample.wav','assets'],['shape.fbx','unsupported']]){
+   const draft=await f.draft({...build,files:[path]})
+   const before=f.calls.length
+   const issue=readiness(f.work,draft,draft.revision).issue!
+   assert.equal(issue.code,code)
+   if(code==='art')assert.ok(issue.actions.includes('art'))
+   assert.throws(()=>f.action('approve',draft))
+   assert.equal(f.calls.length,before)
+   assert.equal(existsSync(join(f.root,path)),false)
+ }
+})
+
+test('one isolated local calculation resumes the writer and cannot be replayed on unchanged input',async()=>{
+ const {readiness}=await import('../server/recovery.ts')
+ await (await import('quickjs-emscripten')).getQuickJS()
+ using f=fixture()
+ const draft=await f.draft(build)
+ const stop=JSON.stringify({report:'Need a local calculation',blocked:true,edits:[],check:{paths:['sample.txt'],script:'return files["sample.txt"]===null?"no-file-yet":"already-present"'}})
+ f.scripts.push(stop,stop)
+ const blocked=await f.done(f.action('approve',draft))
+ const issue=readiness(f.work,blocked,blocked.revision).issue!
+ assert.ok(issue.check)
+ const fields={files:issue.files,confirm:true,requestKey:issue.requestKey,runCheck:true}
+ const count=f.calls.length
+ const again=await f.done(f.action('resolveScope',blocked,fields))
+ assert.equal(f.calls.length,count+1)
+ assert.match(f.calls.at(-1)!.prompt,/no-file-yet/)
+ assert.equal(again.plans.length,1)
+ const next=readiness(f.work,again,again.revision).issue!
+ assert.equal(next.check,undefined)
+ assert.throws(()=>f.action('resolveScope',again,{...fields,requestKey:next.requestKey}))
+ assert.equal(f.calls.length,count+1)
+})
+
+test('resuming reuses only prerequisite findings whose declared sources still match',async()=>{
+ const {readiness}=await import('../server/recovery.ts')
+ for(const changed of [false,true]){
+   using f=fixture()
+   writeFileSync(join(f.root,'design.md'),'design')
+   const draft=await f.draft({...build,agents:['Theo','June']})
+   const report=JSON.stringify({report:'Preserve the design',blocked:false,stableInputs:['design.md'],edits:[]})
+   f.scripts.push(report,JSON.stringify({report:'Need context',blocked:true,edits:[]}))
+   const held=await f.done(f.action('approve',draft))
+   assert.equal(held.status,'blocked')
+   assert.throws(()=>f.action('approve',held))
+   if(changed){writeFileSync(join(f.root,'design.md'),'different');f.scripts.push(report)}
+   const {requestKey,files}=readiness(f.work,held,held.revision).issue!
+   f.scripts.push(answer([edit]),pass,pass,summary)
+   const done=await f.done(f.action('resolveScope',held,{requestKey,files,confirm:true,note:'Use the documented option'}))
+   assert.equal(done.status,'decision')
+   assert.equal(done.plans.length,1)
+   assert.equal(f.calls.filter(c=>c.name==='June').length,changed?2:1)
+   assert.match(f.calls.filter(c=>c.name==='Theo')[1].prompt,/Use the documented option/)
+ }
 })
 
 test('model overrides follow the project and speaker across planning, execution and review',async()=>{

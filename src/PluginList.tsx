@@ -1,9 +1,10 @@
-import {AudioLines,ChevronRight,CloudRain,Mic,Music2,Volume2} from 'lucide-react'
+import {Palette,AudioLines,ChevronRight,CloudRain,Mic,Music2,Volume2} from 'lucide-react'
 import './plugins.css'
 
 import {InboxGlyph} from './InboxHost'
 const pages=[
- ['Action Inbox',InboxGlyph,'Find approvals, blockers, playtests and audio reviews.'],
+ ['Action Inbox',InboxGlyph,'Find approvals, blockers, playtests and creative reviews.'],
+ ['Artwork production',Palette,'Generate, compare and approve images.'],
  ['Audio production',AudioLines,'Preview takes and approve WAV exports.'],
  ['Desk music',Music2,'Control the lo-fi player in Sound & play.'],
  ['Staff voices',Volume2,'Choose voices, captions and playback volume.'],
@@ -17,11 +18,11 @@ export default function PluginList({choose,project,pending,enabled,toggle}:{enab
  return <div className="plugin-list">
    {pages.map(([name,Icon,description])=>{
      const audio=name==='Audio production'
-     const disabled=audio&&!project
+     const disabled=(audio||name==='Artwork production')&&!project
      return <div className="plugin-choice" key={name}><button aria-label={name} disabled={disabled} onClick={()=>choose(name)}>
        <Icon aria-hidden="true" size={20}/>
        <span><strong>{name}</strong>
-         <small>{disabled?'Select a project to use audio production.':description}</small>
+         <small>{disabled?'Select a project to use this studio.':description}</small>
          {audio&&project&&pending>0&&<small className="plugin-count">{pending} pending review</small>}
        </span>
        <ChevronRight aria-hidden="true" size={17}/>

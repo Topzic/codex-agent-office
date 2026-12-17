@@ -7,7 +7,7 @@ const categories: ReadonlyArray<[Filter, string]> = [
   ['approval', 'Approval'],
   ['playtest', 'Playtest'],
   ['paused', 'Paused'],
-  ['audio', 'Audio']
+  ['audio', 'Audio'], ['art', 'Art']
 ]
 
 export default function ActionInbox({ items, projects, project, filter, onProject, onFilter, onOpen }: Props) {
@@ -43,7 +43,7 @@ export default function ActionInbox({ items, projects, project, filter, onProjec
       ) : (
         <ul className="action-inbox__list">
           {items.map(item => (
-            <li key={JSON.stringify([item.project, item.category === 'audio' ? 'audio' : 'task', item.id])}>
+            <li key={JSON.stringify([item.project, item.category, item.id])}>
               <button type="button" className="action-inbox__item" onClick={() => onOpen(item)}>
                 <span className="action-inbox__category">{item.category}</span>
                 <strong>{item.title}</strong>

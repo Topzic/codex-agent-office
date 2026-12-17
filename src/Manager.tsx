@@ -1,11 +1,11 @@
-import {useReadiness,useReviewDraft,PlanProgress,validateFields,type Recover} from './ManagerRecovery'
+import {canEditPlan,useReadiness,useReviewDraft,PlanProgress,validateFields,type Recover} from './ManagerRecovery'
 import {Markdown,MarkdownEditor} from './Markdown'
 import {ReviewResume} from './ReviewResume'
 import {Playtest} from './Playtest'
 import {readFrame} from './Progress'
 import {Scene} from './Scene'
 import {Blocker} from './Blocker'
-import {blocker,needsResults,playtest,displayStatus,savedQA,reviewReady,playNotes} from './blockers'
+import {artImportReview,blocker,needsResults,playtest,displayStatus,savedQA,reviewReady,playNotes} from './blockers'
 import {useState} from 'react'
 import {wantsNewAudio} from './domain'
 import {writerCredit,rankedFeatures,reportText,planOf,reviewersFor,running,type Task,type Plan} from './domain'
@@ -72,18 +72,19 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
  const [commit,msg]=useState(t.request.split('\n')[0].slice(0,100))
  const [pending,wait]=useState(false)
  const [retryRevision,confirmRetry]=useState<number>()
+ const importCheck=t.status==='blocked'&&artImportReview(t)
  const resume=<ReviewResume key={t.id+'-'+t.revision} task={t} pending={pending} newInput={!!(share||evidence.trim())} needsEvidence={!share&&needsResults(t,evidence)} run={(fullReview,expectedChecks)=>act('retry',{fullReview,expectedChecks,...(evidence.trim()?{evidence:evidence.trim()}:{}),...(latest&&share===latest?{frame:latest}:{})})}/>
  const changed=JSON.stringify(plan)!==JSON.stringify(edited)
  const reviewers=edited?reviewersFor(edited,roles):[]
- const canEdit=['draft','paused','blocked','deferred'].includes(t.status)&&!t.patch
- const check=useReadiness(t,canEdit&&plan?.kind==='implementation'&&!changed,recover)
+ const canEdit=canEditPlan(t)
+ const check=useReadiness(t,!changed,recover)
  const errors=validateFields(edited,reviewers,check.issue)
  const invalid=Object.keys(errors).length>0
  async function act(op:string,extra={}){
-   if(pending||op==='approve'&&(check.locked||invalid))return
+   if(pending||op==='approve'&&(check.locked||invalid)||op==='deferDocs'&&(!check.docs||changed))return
    wait(true)
-   try{await action(op,{id:t.id,revision:t.revision,...extra});if(op!=='captureScene'&&op!=='uploadScene'){write('');setEvidence('')}choose('')}
-   catch{if(op==='approve'&&check.enabled)check.recheck()}finally{wait(false)}
+   try{await action(op,{id:t.id,revision:t.revision,...extra});if(!['captureScene','uploadScene','deferDocs','declineScope'].includes(op)){write('');setEvidence('')}choose('')}
+   catch{if((op==='approve'||op==='deferDocs'||op==='resolveScope'||op==='declineScope')&&check.enabled)check.recheck()}finally{wait(false)}
  }
  return <>
   <div className="row">
@@ -92,8 +93,8 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
   </div>
   <div className="bubble">{t.request}</div>
   <strong className="state">{displayStatus(t)} {t.active.join(' · ')} {plan&&' · Plan '+t.plans.length}</strong>
-  <PlanProgress t={t} tasks={tasks} check={check} recover={recover}/>
-  {canEdit&&t.status==='blocked'&&t.log.findLast(e=>e.by==='Office')?.text.includes(' stopped before applying edits.')&&<section className="playtest">
+  <PlanProgress t={t} resolve={act} tasks={tasks} check={check} recover={recover} pending={pending} deferDocs={()=>act('deferDocs',{files:check.docs})}/>
+  {!check.issue&&!check.checking&&canEdit&&t.status==='blocked'&&t.log.findLast(e=>e.by==='Office')?.text.includes(' stopped before applying edits.')&&<section className="playtest">
     <strong>Writer stopped before editing</strong>
     <div>{t.log.findLast(e=>plan?.agents.includes(e.by))?.text.slice(0,900)}</div>
     <small>Restarting repeats the same assignment. Edit the plan below or have Rowan review the findings first. A new draft requires your approval.</small>
@@ -142,7 +143,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     <div>Reviewers still need to clear the implementation. Your notes and test results will be attached.</div>
     <button className="primary" disabled={pending} onClick={()=>act('reviewSaved')}>Review saved results</button>
     <small>Uses review tokens. No edits, commits or publishing.</small>
-  </section>:ready?<Playtest key={savedQA(t)?.at} task={t} busy={pending} later={back} send={notes=>act('retry',{evidence:notes,...(share&&latest===share?{frame:latest}:{})})}/>:check.issue||t.canRestoreReview?null:<Blocker key={t.revision} task={t} action={action}/>}
+  </section>:ready?<Playtest key={savedQA(t)?.at} task={t} busy={pending} later={back} send={notes=>act('retry',{evidence:notes,...(share&&latest===share?{frame:latest}:{})})}/>:check.issue||t.canRestoreReview?null:importCheck?resume:<Blocker key={t.revision} task={t} action={action}/>}
   {t.status==='blocked'&&t.patch&&blocker(t)?.unity&&<details open={!held&&!ready&&!recorded&&!local}><summary>{ready?'Screenshots and retesting':'Unity tools'}</summary><div className="column">
     <button disabled={pending} onClick={()=>act('captureScene')}>{pending?'Please wait…':'Save Unity screenshot to log'}</button>
     <label className="column">Attach a Game view screenshot<input disabled={pending} type="file" accept="image/png,image/jpeg,image/webp" onChange={async e=>{
@@ -155,12 +156,12 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     <label className="scene-consent"><input type="checkbox" checked={share===latest} onChange={e=>choose(e.target.checked?latest:'')}/><span>Include this screenshot in the next AI test review (uses image tokens)</span></label>
     </Scene></details>
   </>}
-  {!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<label className="column">Verification results
+  {(!importCheck||!!evidence)&&!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<label className="column">Verification results
     <textarea rows={3} maxLength={12000} placeholder="What ran, which version, results and any checks still missing…" value={evidence} onChange={e=>setEvidence(e.target.value)}/>
     <small>Retry sends these notes to the reviewers. They still need to verify the changes. Leave out secrets.</small>
   </label>}
-  {!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<small>{blocker(t)?.unity?'Add the remaining in-game results to retry. Copying the checklist won’t run tests. Retry sends results to the reviewers. It uses tokens and cannot run Unity tests.':'Check which reviews can resume below. Add notes only if the evidence changed.'} The writer’s edits stay in place.</small>}
-  {!check.issue&&!t.canRestoreReview&&!held&&!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="column">{t.patch?resume:<button disabled={pending} onClick={()=>confirmRetry(t.revision)}>Retry planning</button>}<button onClick={()=>act('stop')}>Cancel</button></div>}
+  {!importCheck&&!held&&!local&&!recorded&&!ready&&t.status==='blocked'&&t.patch&&<small>{blocker(t)?.unity?'Add the remaining in-game results to retry. Copying the checklist won’t run tests. Retry sends results to the reviewers. It uses tokens and cannot run Unity tests.':'Check which reviews can resume below. Add notes only if the evidence changed.'} The writer’s edits stay in place.</small>}
+  {!check.issue&&!t.canRestoreReview&&!held&&!recorded&&!ready&&['blocked','paused'].includes(t.status)&&<div className="column">{t.patch?(!importCheck&&resume):<button disabled={pending} onClick={()=>confirmRetry(t.revision)}>Retry planning</button>}<button onClick={()=>act('stop')}>Cancel</button></div>}
   <Recommendations t={t} tasks={tasks} inspect={inspect} action={action}/>
   {retryRevision===t.revision&&canEdit&&['blocked','paused'].includes(t.status)&&<dialog className="retry-choice" aria-labelledby="retry-title" ref={el=>{if(el&&!el.open){el.showModal();el.querySelector('button')?.focus()}}} onCancel={e=>{e.stopPropagation();confirmRetry(undefined)}} onClick={e=>{if(e.target===e.currentTarget)confirmRetry(undefined)}}>
     <div className="column">
@@ -176,13 +177,16 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
       <button disabled={pending} onClick={()=>{confirmRetry(undefined);void act('retry')}}>Retry planning</button>
     </div>
   </dialog>}
+  {t.art&&<div className="bubble"><strong>{t.art.files.length} approved images · {t.patch?'Included in changes':'Attached to plan'}</strong>
+    <details><summary>Image destinations and identifiers</summary><ul className="readonly-paths">{t.art.files.map(f=><li key={f.path}><b>{f.path}</b><small>GUID · {f.guid}<br/>SHA-256 · {f.hash}</small></li>)}</ul></details>
+    <button disabled={pending} onClick={()=>recover(t,'art')}>View artwork</button></div>}
   {t.audio&&<div className="bubble"><strong>{t.audio.clips.length} approved sounds · {t.patch?'Included in changes':'Attached to plan'}</strong>
     <p>Pinewater adds the WAVs and their Unity metadata under Assets/PinewaterAudio (including new folder metadata) with the code. Existing files are protected.</p>
     <details><summary>Unity destinations</summary>{t.audio.clips.map(c=><div key={c.path} style={{overflowWrap:'anywhere'}}>{c.path}</div>)}</details></div>}
   {!held&&reportText(t)&&((t.audio||ready||recorded||local||t.directorApproved)?<details><summary>{t.audio&&!t.patch?'Original research':'Review report'}</summary><div className="bubble"><Markdown source text={reportText(t)}/></div></details>:<div className="bubble"><Markdown source text={reportText(t)}/></div>)}
   {canEdit&&edited?.kind==='implementation'&&tasks.some(x=>x.project===t.project&&x.directorApproved&&!x.commit&&planOf(x)?.files.some(f=>edited.files.includes(f)))&&<small>Shared files are checked against earlier approved work. Review and any later commit include matching changes in these files and associated assets. Other edits stay protected.</small>}
   {edited&&canEdit?<fieldset className="plan-fields" disabled={pending}>
-    <label>Scope<select value={edited.kind} disabled={!!report||!!t.audio} onChange={e=>edit({...edited,combined:undefined,discovery:undefined,kind:e.target.value as Plan['kind'],files:[],count:e.target.value==='audio'?6:undefined,stable:undefined,agents:e.target.value==='audio'?roles.filter(r=>r.department==='Audio').map(r=>r.name).slice(0,1):edited.agents})}><option value="research">Research only</option><option value="implementation">Implementation</option><option value="audio">Audio production</option></select></label>
+    <label>Scope<select value={edited.kind} disabled={!!report||!!t.audio||!!t.art} onChange={e=>edit({...edited,combined:undefined,discovery:undefined,kind:e.target.value as Plan['kind'],files:[],count:e.target.value==='audio'?6:undefined,stable:undefined,agents:e.target.value==='audio'?roles.filter(r=>r.department==='Audio').map(r=>r.name).slice(0,1):edited.agents})}><option value="research">Research only</option><option value="implementation">Implementation</option><option value="audio">Audio production</option></select></label>
     {edited.kind==='audio'&&<>
       <label>Previews<input aria-invalid={!!errors.count} type="number" min={1} max={12} value={edited.count??''} onChange={e=>edit({...edited,count:Number(e.target.value)})}/></label>
       {errors.count&&<small className="field-error">{errors.count}</small>}
@@ -242,6 +246,7 @@ export default function Assignment({t,tasks,inspect,roles,action,back,audition,r
     <textarea value={comment} onChange={e=>write(e.target.value)} placeholder="Ask Rowan to revise this plan…" aria-label="Request revisions"/>
     {t.patch&&<small>Revisions keep existing edits on disk. Include every changed path for combined review.</small>}
     <button disabled={pending||!comment.trim()||changed} onClick={()=>act('revise',{feedback:comment})}>Request changes</button>
+    <small>Request changes asks Rowan for a new plan and uses Codex. The recovery controls above keep the current task.</small>
   </>}
   <details open={running(t.status)}><summary>Conversation and run log</summary>
     {[...t.log].reverse().map((e,i)=><div key={i} className="record"><small>{e.by} · {new Date(e.at).toLocaleString()}</small>{['System','Earlier diff','Unity QA'].includes(e.by)||e.text.startsWith('Approved plan ')?e.text:<Markdown text={e.text}/>}{e.frame&&<Scene key={e.frame} id={t.id} frame={e.frame} action={action}/>}</div>)}

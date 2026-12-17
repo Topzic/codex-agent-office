@@ -1,4 +1,5 @@
 export type Recovery={
+ check?:{paths:string[];script:string};declined?:boolean;report?:string;requestKey?:string
  code:string;title:string;why:string;next:string;detail:string;files:string[];related:string[];actions:string[];field?:string
 }
 export function describeError(message:string):Recovery{

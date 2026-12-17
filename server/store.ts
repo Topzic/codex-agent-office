@@ -8,9 +8,12 @@ import type {Baseline,Receipt} from './changes.ts'
 export type RecordTask=Task&{
  submission?:{id:string;digest:string}
  knowledge?:import('./knowledge.ts').Evidence[]
- scopeStop?:{missing:string[];files:string[];report:string}
+ scopeStop?:{check?:import('./localCheck.ts').LocalCheck;missing:string[];files:string[];report:string;planKey?:string;by?:string;declined?:boolean;lastNote?:string}
+ checkedInput?:string
+ advice?:import('./execution.ts').Advice[]
+ continuation?:{key:string;feedback?:string;note?:string}
  priorWork?:Receipt;baseline?:Baseline;receipt?:Receipt;previous?:Receipt}
-export function publicTask({knowledge,scopeStop,submission,priorWork,baseline,receipt,previous,...task}:RecordTask){
+export function publicTask({checkedInput,advice,continuation,knowledge,scopeStop,submission,priorWork,baseline,receipt,previous,...task}:RecordTask){
  return previous&&!receipt&&task.status==='blocked'?{...task,canRestoreReview:true}:task
 }
 

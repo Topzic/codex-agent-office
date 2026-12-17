@@ -15,10 +15,10 @@ export function InboxGlyph({size=21}:{size?:number}){
 
 export function taskSource(t:Task):Source{
  const plan=planOf(t),problem=blocker(t)
- const dependency=t.recovery?.code==='dependency'
+ const dependency=t.recovery?.code==='dependency'||(!t.art&&t.status==='draft'&&!!plan?.files.some(f=>/\.png$/i.test(f)))
  const needsPlaytest=!!playtest(t)||t.status==='implemented'
  const owner=plan?.agents[0]??'Rowan'
- const reason=t.recovery?.why??(needsPlaytest?'Try the saved changes and share your decision.':problem?.why??displayStatus(t))
+ const reason=t.recovery?.why??(dependency?'Complete the missing handoff before starting.':needsPlaytest?'Try the saved changes and share your decision.':problem?.why??displayStatus(t))
  const subject=t.audio&&plan?plan.body.replace(/^#*\s*(?:objective|goal)\s*[—:–-]?\s*/i,'').split('\n')[0].trim()||t.request:t.request
  return {id:t.id,project:t.project,status:t.status,trashed:t.trashed,dependency,needsPlaytest,updated:t.updated,owner,
    title:subject.length>105?subject.slice(0,102)+'…':subject,reason:reason.length>165?reason.slice(0,162)+'…':reason}
@@ -32,10 +32,10 @@ export function useInbox(state:Snapshot,onOpen:(item:Item)=>Promise<void>,show:(
  const [busy,wait]=useState(false)
  const projectId=state.projects.some(p=>p.id===project)?project:''
  const projects=state.projects.map(({id,name})=>({id,name}))
- const sources=useMemo(()=>enabled?state.tasks.map(taskSource):[],[state.tasks,enabled])
+ const sources=useMemo(()=>enabled?state.tasks.filter(t=>!state.pendingArt?.some(a=>a.project===t.project&&a.task===t.id&&a.pending&&t.status==='draft')).map(taskSource):[],[state.tasks,state.pendingArt,enabled])
  const audio=state.pendingAudio??[]
- const items=enabled?inbox(sources,audio,projectId,filter):[]
- const count=enabled?inbox(sources,audio,'','all').length:0
+ const items=enabled?inbox(sources,audio,projectId,filter,state.pendingArt):[]
+ const count=enabled?inbox(sources,audio,'','all',state.pendingArt).length:0
  function enable(value:boolean){localStorage.setItem(key,String(value));set(value)}
  async function follow(item:Item){
    if(busy||!enabled)return

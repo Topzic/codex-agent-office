@@ -7,6 +7,7 @@ export type Stage='planning'|'research'|'writing'|'review'|'summary'|'audio'|'ch
 export type TurnMetrics={stage:Stage;attempt?:number;runId?:string;promptChars?:number;taskId?:string;commands?:number;duplicateCommands?:number;failedCommands?:number;toolChars?:number;checkpoint?:string}
 export type Entry={metrics?:TurnMetrics;frame?:string;at:number;by:string;text:string;usage?:TokenUsage;employee?:string}
 export type Task={
+ art?:import('./artTypes.ts').ArtAttachment
  recovery?:import('./recovery.ts').Recovery
  canRestoreReview?:boolean
  productionBatch?:string
@@ -19,7 +20,7 @@ export type Task={
 export function wantsNewAudio(message:string){
  return /\b(?:create|produce|generate|design|render|make|record|new|replacement)\b.{0,80}\b(?:sounds?|audio|sfx|clips?|wavs?)\b/i.test(message)
 }
-export type Snapshot={pendingAudio?:import('./inboxTypes.ts').AudioItem[];soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
+export type Snapshot={artUsage?:Record<string,Entry[]>;artDesk?:{pending:number};pendingArt?:import('./inboxTypes.ts').AudioItem[];pendingAudio?:import('./inboxTypes.ts').AudioItem[];soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
 export const running=(s:Status)=>['working','planning','reviewing'].includes(s)
 export const planOf=(t:Task)=>t.plans.at(-1)
 // Prefer the quality lead and a second uninvolved peer. When only one is free,

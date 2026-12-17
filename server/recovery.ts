@@ -1,8 +1,12 @@
+import {checkKey} from './localCheck.ts'
+import {checkArt} from './artTransfer.ts'
+import {createHash} from 'node:crypto'
+import {capabilityIssue,permissionIssue} from './execution.ts'
 import {describeError,type Recovery} from '../src/recovery.ts'
 import {running,planOf,validatePlan,reviewersFor,type Project,type Plan} from '../src/domain.ts'
 import {teamFor} from '../src/roles.ts'
 import type {Store,RecordTask} from './store.ts'
-import {captureContinuation,captureRevision,checkPendingAssets,cleanAudio,matchingPendingPaths} from './changes.ts'
+import {PendingFiles,captureContinuation,captureRevision,checkPendingAssets,cleanAudio,matchingPendingPaths} from './changes.ts'
 import {prepare} from './audioTransfer.ts'
 
 export class Stop extends Error{
@@ -19,15 +23,44 @@ export function checkAudio(db:Store,p:Project,t:RecordTask,plan:Plan){
    if(plan.files.some(path=>files.some(f=>f.path.toLowerCase()===path.toLowerCase())))throw Error('Keep attached sounds separate from code edits.')
  }
 }
+function readOnlyDraft(current:Plan,docs:string[]):Plan{
+ const files=current.files.filter(path=>!docs.includes(path))
+ const scope='**Current edit scope** — Keep '+JSON.stringify(docs)+' read-only. Follow the existing guidance and preserve local edits. Defer any instructions below to update these documents. If project rules require a documentation change now, stop and explain why before writing.'
+ const heading=current.body.match(/^Objective[^\r\n]*\r?\n+/i)?.[0]??''
+ return {...current,files,body:heading+scope+'\n\n'+current.body.slice(heading.length)}
+}
+
 type Office={db:Store;jobs:Map<string,{project:string}>}
 export function inspectImplementation(work:Office,t:RecordTask,p:Project,plan:Plan){
+ checkArt(work.db,p,t,plan)
  const marker=' stopped before applying edits. Scope review needed for '
- const stop=t.log.findLast(e=>e.by==='Office'&&e.text.includes(marker))
+ const stop=t.art?undefined:t.log.findLast(e=>e.by==='Office'&&e.text.includes(marker))
  const requested=t.scopeStop?.missing??stop?.text.split(marker)[1]?.split(', ')??[]
  const filesNeeded=requested.filter(f=>!plan.files.includes(f))
- if(filesNeeded.length){
-   throw new Stop({code:'writer-scope',title:'The writer needs a revised plan',why:'The writer reported missing edit permissions for '+filesNeeded.join(', ')+'. No edits were applied.',next:'Review these files and add the required paths to the plan, or ask Rowan to revise it before starting again.',detail:'Scope review needed for '+filesNeeded.join(', ')+'. '+(t.scopeStop?.report||stop?.text||''),files:filesNeeded,related:[],actions:['help']})
+ const capability=capabilityIssue(t,plan,filesNeeded)
+ if(capability)throw new Stop(capability)
+ const issue=permissionIssue(t,plan,filesNeeded,stop?.text??'')
+ if(issue){
+   // Simulate the amended scope first. Never offer a grant that would override
+   // protected files. Bind the decision to the exact environment we checked.
+   const next=filesNeeded.length?{...plan,combined:false,files:[...plan.files,...filesNeeded]}:plan
+   checkArt(work.db,p,t,next)
+   checkAudio(work.db,p,t,next)
+   const result=inspectFiles(work,t,p,next,requested,true)
+   const check=t.scopeStop?.check
+   if(check&&!filesNeeded.length&&checkKey(check,result.baseline)!==t.checkedInput){
+     issue.check=check
+     issue.title=(t.scopeStop?.by||'The writer')+' requested a local check'
+     issue.why='The writer needs a calculation on specific files to continue. This script can only inspect the listed text in an isolated runtime.'
+     issue.next='Review the script and files below. Approve to run it and resume, decline to pause, or provide another approach.'
+   }
+   issue.requestKey=createHash('sha256').update(JSON.stringify([issue.requestKey,p,result.baseline,issue.check])).digest('hex')
+   throw new Stop(issue)
  }
+ return inspectFiles(work,t,p,plan,requested,false)
+}
+
+function inspectFiles(work:Office,t:RecordTask,p:Project,plan:Plan,requested:string[],permission:boolean){
  const all=work.db.tasks()
  const peers=all.filter(x=>x.project===p.id&&x.id!==t.id)
  const active=peers.filter(x=>work.jobs.has(x.id)||running(x.status))
@@ -57,8 +90,45 @@ export function inspectImplementation(work:Office,t:RecordTask,p:Project,plan:Pl
      next:review?'Open the earlier work and review it. Approve only if satisfied, or request changes. Return here to check again.':'Open the related task and resolve its next step. Return here to check again. No replanning needed.',
      detail:'Protected pending changes. No edits applied. Other file checks run again after the dependencies clear.',files:[...files],related,actions:['task','check','help']})
  }
- const result=captureContinuation(p.root,plan.files,accepted.map(x=>x.receipt!))
- return {baseline:result.baseline,base:result.base,writers:accepted.filter(x=>result.sources.includes(x.receipt!)).flatMap(x=>x.writers??[])}
+ try{
+   const result=captureContinuation(p.root,plan.files,accepted.map(x=>x.receipt!))
+   return {baseline:result.baseline,base:result.base,writers:accepted.filter(x=>result.sources.includes(x.receipt!)).flatMap(x=>x.writers??[])}
+ }catch(error){
+   if(!(error instanceof PendingFiles))throw error
+   const files=error.rows.map(row=>row.slice(3))
+   const issue=describeError(error.message)
+   issue.files=files
+   // A local documentation change can stay outside the write set. Never
+   // take ownership of it or silently drop required paths or other edits.
+   if(!permission&&!t.trashed&&!t.receipt&&!t.previous&&files.length&&
+      error.rows.every(row=>row.startsWith(' M '))&&
+      files.every(f=>/\.md$/i.test(f)&&plan.files.includes(f)&&!requested.includes(f))&&
+      plan.files.some(f=>!/\.md$/i.test(f))&&
+      readOnlyDraft(plan,files).body.length<=30000){
+     issue.title='Documentation has local edits'
+     issue.why='Pinewater could not match the local documentation edits to approved work. Starting this plan could overwrite them.'
+     issue.next='If the documentation update can wait, keep it read-only and review a revised draft. Otherwise, finish the document edits separately and check again.'
+     issue.actions.unshift('deferDocs')
+     issue.detail='Protected pending documentation. No project edits were applied. '+error.rows.join(', ')
+   }
+   throw new Stop(issue)
+ }
+}
+
+// Recompute the exact exclusion on the server. Nothing from a chat reply
+// can authorize a write or select a different set of files.
+export function deferDocuments(work:Office,t:RecordTask,p:Project,expected:unknown):Plan{
+ const current=planOf(t)
+ const {issue}=readiness(work,t,t.revision)
+ if(issue&&!issue.actions.includes('deferDocs'))throw new Stop(issue)
+ if(!current||!issue||JSON.stringify(expected)!==JSON.stringify(issue.files)){
+   throw Error('The protected files or assignment changed. Reopen the task and check again.')
+ }
+ const next=readOnlyDraft(current,issue.files)
+ validatePlan(next,teamFor(p).slice(1).map(a=>a.name))
+ checkAudio(work.db,p,t,next)
+ inspectImplementation(work,t,p,next)
+ return next
 }
 
 export function readiness(work:Office,t:RecordTask,revision:number):{issue?:Recovery}{

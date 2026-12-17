@@ -1,3 +1,4 @@
+import {artDesk} from './art.ts'
 import {remember,why} from './recovery.ts'
 import {availableModels} from './models.ts'
 import {Store,publicTask} from './store.ts'
@@ -20,7 +21,7 @@ export class Service {
  constructor(dir:string,emit:()=>void){this.db=new Store(dir);this.work=new Work(this.db,emit)}
  state():Snapshot{
    const db=this.db
-   return {pendingAudio:pendingAudio(db),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
+   return {...artDesk(db),artUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('artUsage:'+p.id,[])])),pendingAudio:pendingAudio(db),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
     tasks:db.tasks().map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
  }
  command(op:string,b:Record<string,any>){
@@ -110,7 +111,7 @@ export class Service {
      }
      return true
    }
-   const track=['approve','requestFix','finishTask','retry','restoreReview','savePlan','reviewSaved'].includes(op)&&typeof b.id==='string'
+   const track=['resolveScope','declineScope','deferDocs','approve','requestFix','finishTask','retry','restoreReview','savePlan','reviewSaved'].includes(op)&&typeof b.id==='string'
    try{
      const result=this.work.command(op,b)
      if(track)remember(db,db.task(b.id),undefined,op)

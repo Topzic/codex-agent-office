@@ -3,9 +3,9 @@ import type {Task,TokenUsage,TurnMetrics,Stage,Snapshot} from './domain.ts'
 const names:Record<Stage,string>={planning:'Planning',research:'Research',writing:'Writing',review:'Review',summary:'Report',audio:'Audio production',chat:'Manager conversation',help:'Task help',repair:'App repair'}
 export type Turn=TokenUsage & {employee:string;at:number;task:Task;phase?:string;metrics?:TurnMetrics}
 
-export function usageRecords(state:Pick<Snapshot,'tasks'|'talkUsage'|'soundUsage'>){
+export function usageRecords(state:Pick<Snapshot,'tasks'|'talkUsage'|'soundUsage'|'artUsage'>){
  const records=[...state.tasks]
- for(const [logs,title] of [[state.talkUsage,'Talk to Rowan'],[state.soundUsage,'Audio production']] as const){
+ for(const [logs,title] of [[state.talkUsage,'Talk to Rowan'],[state.soundUsage,'Audio production'],[state.artUsage,'Artwork production']] as const){
    for(const [project,entries] of Object.entries(logs??{})){
      if(entries.length)records.push({id:title+project,project,request:title,status:'completed',revision:1,log:entries,created:entries[0].at,updated:entries.at(-1)!.at,active:[],plans:[],tags:[],pin:false,favorite:false})
    }

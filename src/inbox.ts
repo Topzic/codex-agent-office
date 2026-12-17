@@ -1,6 +1,6 @@
 import type { AudioItem, Category, Filter, Item, Source } from './inboxTypes'
 
-const rank: Record<Category, number> = { blocked: 0, approval: 1, playtest: 2, paused: 3, audio: 4 }
+const rank: Record<Category, number> = { blocked: 0, approval: 1, playtest: 2, paused: 3, audio: 4, art: 5 }
 
 function latest<T extends Source | AudioItem>(rows: T[]) {
   const snapshots = new Map<string, T>()
@@ -25,10 +25,11 @@ const copy: Record<Category, [string, string]> = {
   approval: ['Review for approval', 'Approval needed'],
   playtest: ['Open playtest', 'Ready for playtesting'],
   paused: ['Resume task', 'Work is paused'],
+  art: ['Review artwork', 'Artwork pending'],
   audio: ['Review audio', 'Audio batch pending']
 }
 
-export function inbox(tasks: Source[], audio: AudioItem[], project: string, filter: Filter): Item[] {
+export function inbox(tasks: Source[], audio: AudioItem[], project: string, filter: Filter, art: AudioItem[]=[]): Item[] {
   const items: Item[] = []
   function add(row: Source | AudioItem, category: Category, detail?: string) {
     if ((project && row.project !== project) || (filter !== 'all' && filter !== category)) return
@@ -43,5 +44,6 @@ export function inbox(tasks: Source[], audio: AudioItem[], project: string, filt
   for (const batch of latest(audio)) {
     if (batch.pending) add(batch, 'audio')
   }
+  for (const batch of latest(art)) if(batch.pending) add(batch,'art')
   return items.sort((a, b) => rank[a.category] - rank[b.category] || b.updated - a.updated)
 }

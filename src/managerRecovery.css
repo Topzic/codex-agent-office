@@ -5,6 +5,8 @@
 .task-steps li[aria-current]{color:var(--gold);border-color:currentColor;font-weight:700}
 .sheet .task-guidance summary{cursor:pointer;padding-block:10px;color:var(--gold)}
 .sheet .task-guidance button{white-space:normal;overflow-wrap:anywhere}
+.sheet .readonly-paths{display:grid;gap:5px;list-style:none;margin:0;padding:0}
+.sheet .readonly-paths li{margin:0;border-radius:7px;padding:6px 10px;background:#0002;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sheet .field-error{color:#ffc29f;font-weight:600}
 .sheet .plan-fields :is(input,textarea,select)[aria-invalid=true],.sheet .plan-fields .invalid-body{outline:2px solid #ef9b6c;outline-offset:2px}
 .sheet .plan-fields .invalid-body{padding:5px;border-radius:8px}
@@ -12,3 +14,9 @@
 .dependency-link{display:grid;gap:8px;min-width:0}
 
 .review-resume{padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;min-width:0}.review-resume details p{white-space:pre-wrap;font-size:14px}.review-resume summary{cursor:pointer}.review-resume .row{flex-wrap:wrap}
+
+.sheet .scope-request{display:grid;gap:12px;min-width:0;padding:12px;border:1px solid #d29b5e;border-radius:10px;background:#231e174a;overflow-wrap:anywhere}
+.sheet .scope-request p{max-height:11rem;overflow:auto;white-space:pre-line;margin:5px 0 0;font-size:14px}
+.sheet .scope-request label{display:grid;gap:8px}
+.sheet .scope-request .row{flex-wrap:wrap;gap:8px}
+.sheet .scope-request .row button{flex:1 1 auto;min-height:44px}

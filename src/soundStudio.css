@@ -16,3 +16,16 @@
 .sound-studio .sound-results{display:grid;gap:6px;max-height:32vh;overflow:auto;overflow-wrap:anywhere}
 .sound-studio .sound-results[aria-label]:empty::after{content:"No matching batches"}
 .sound-studio input[type=search]{width:100%;min-width:0}
+
+.sound-take>.take-name,.sound-take>.take-notes,.sound-take>.sound-wave,.sound-take>small{grid-column:1/-1;min-width:0}
+.sound-studio .take-notes,.sound-studio .take-history{display:grid;gap:6px}
+.sound-studio .take-notes{border-inline-start:2px solid var(--gold);padding-left:10px}
+.sound-studio .sound-wave{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center}
+.sound-wave>div{display:flex;gap:1px;align-items:center;height:42px;grid-column:1/-1}
+.sound-wave>div i{flex:1}
+.sound-studio .sound-wave input[type=range]{width:100%;grid-column:1/-1}
+.sound-studio .take-bulk button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.sound-studio .take-history{padding:8px 0;border-top:1px solid #ffffff1f}
+.sound-studio .take-choice>button{min-width:0}
+.sound-studio select{max-width:62%}
+.sound-studio label>input[type=range]{max-width:42%}

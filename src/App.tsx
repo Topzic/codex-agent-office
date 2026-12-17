@@ -1,6 +1,7 @@
 import {PreviewDraft,useSubmit} from './RequestDraft'
 import {useInbox} from './InboxHost'
 import PluginList,{type PluginPage} from './PluginList'
+import ArtStudio from './ArtStudio'
 import SoundStudio from './SoundStudio'
 import {useDeskMusic} from './DeskMusic'
 import {useAmbience} from './Ambience'
@@ -95,6 +96,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
      if(other)void inspect(other)
    }else if(kind==='help'){selectHelp(source?.id??'');open('Task help')}
    else if(kind==='connection'){setDetail(undefined);open('Office setup')}
+   else if(kind==='art')openArt(source?.id)
    else if(kind==='plugins')open('Plugins')
    else if(kind==='team')navigate('Team')
  }
@@ -107,11 +109,27 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const page=setup?detail:panel
  useEffect(()=>{if(localStorage.getItem('office.mic')===null)localStorage.setItem('office.mic',String(mic))},[mic])
  const ambience=useAmbience({weather:view.weather,working:tasks.some(t=>running(t.status)),quiet:player.quiet,settings:page==='Office ambience'})
+ const [artTarget,setArtTarget]=useState('')
+ useEffect(()=>{if(panel!=='Artwork production')setArtTarget('')},[panel])
+ useEffect(()=>{
+   function route(){
+     const id=location.hash.match(/^#artwork\/([a-f0-9-]{36})$/i)?.[1]
+     if(id&&tasks.some(t=>t.id===id&&!t.trashed)){select(id);setTrail([id]);openArt(id)}
+   }
+   route()
+   window.addEventListener('hashchange',route)
+   return ()=>window.removeEventListener('hashchange',route)
+ },[state.current])
+ function openArt(id=''){setArtTarget(id);open('Artwork production')}
  const [soundBatch,setSoundBatch]=useState('')
  useEffect(()=>{if(panel!=='Audio production')setSoundBatch('')},[panel])
  const [returnInbox,goingBack]=useState(false)
  const box=useInbox(state,async item=>{
-   if(item.category==='audio'){
+   if(item.category==='art'){
+     if(!state.pendingArt?.some(b=>b.project===item.project&&b.id===item.id&&b.pending))return
+     if(state.current!==item.project)await action('switch',{id:item.project})
+     openArt(item.id)
+   }else if(item.category==='audio'){
      if(!state.pendingAudio?.some(b=>b.project===item.project&&b.id===item.id&&b.pending))return
      if(state.current!==item.project)await action('switch',{id:item.project})
      setSoundBatch(item.id);open('Audio production')
@@ -122,7 +140,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    }
    goingBack(true)
  },()=>open('Action Inbox'))
- const enabled={'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
+ const enabled={'Artwork production':!!state.artDesk,'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
  function choosePlugin(name:PluginPage){
    if(setup){setDetail(name);dialog.current?.scrollTo(0,0)}
    else navigate(name)
@@ -131,6 +149,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    const next=!enabled[name]
    try{
      if(name==='Action Inbox')box.enable(next)
+     if(name==='Artwork production')await action('art',{project:state.current,mode:'enable',enabled:next})
      if(name==='Audio production'){
        const status=await action('sounds',{project:state.current,mode:'enable',enabled:next})
        if(next&&!status.ready)choosePlugin(name)
@@ -148,6 +167,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
    {page==='Action Inbox'&&<>{box.controls}{!setup&&box.content}</>}
+   {page==='Artwork production'&&current&&<ArtStudio project={current.id} initial={artTarget} task={tasks.find(t=>t.id===artTarget)} key={current.id+artTarget} action={action} inspect={inspect}/>}
    {page==='Audio production'&&current&&<SoundStudio initial={soundBatch} tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
    {page==='Dictation'&&<label>Enable dictation and voice chat<input type="checkbox" checked={mic} onChange={()=>togglePlugin('Dictation')}/></label>}
@@ -167,7 +187,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const level=view.progress?levelOf(tasks):0
  const employees=roles.map(r=>{
    const job=active.find(t=>t.active.includes(r.name))
-   const latest=tasks.find(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
+   const latest=tasks.find(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency'||t.recovery?.code==='art')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
    const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
    const status=job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
    return {...r,state:status,caption:latest?displayStatus(latest):status}
@@ -236,7 +256,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    <div className="end">{box.shortcut}<button className="live" onClick={()=>navigate('Manager')}><i/>{waiting.length?waiting.length+' to review':active.length?active.length+' active':'Available'}</button><button aria-label="Settings" title="Settings" onClick={()=>open('Settings')}><Settings2/></button></div>
   </header>
   <main>
-   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room studio={state.soundDesk?.ready?state.soundDesk:undefined} music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
+   <Suspense fallback={<div role="status">Opening the studio…</div>}><Room art={state.artDesk} studio={state.soundDesk?.ready?state.soundDesk:undefined} music={music} onSpace={space=>patch({space})} view={{...view,level,employees,working:!!active.length}} select={navigate} scale={zoom}/></Suspense>
    <div className="tools lighting">
      <button title="Afternoon" aria-pressed={view.period==='afternoon'} onClick={()=>patch({period:'afternoon'})}><Sun/>Day</button>
      <button aria-pressed={view.period==='night'} onClick={()=>patch({period:'night'})}><MoonStar/>Night</button>
@@ -271,9 +291,9 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
      <button className="back" onClick={()=>open('Settings')}>← Settings</button>
      {list}
    </>}
-   {panel&&['Action Inbox','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
+   {panel&&['Action Inbox','Artwork production','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
-   {panel==='Task help'&&current&&<Talk key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
+   {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed),action,inspect}}/>}
    {panel==='Talk to Rowan'&&current&&<Talk mic={mic} startListening={voiceShortcut} key={current.id} project={current.id} player={player} plugins={()=>open('Plugins')} back={()=>navigate('Manager')}/>}
    {panel==='Manager'&&(task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')}/>:<>
       <div className="entry"><Portrait/><span>Rowan<small>{current?.name??'Studio manager'}</small></span></div>

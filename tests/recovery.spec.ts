@@ -1,5 +1,45 @@
 import {test,expect} from '@playwright/test'
 
+test('permission warnings work on a phone and decline never starts work or replans',async({page})=>{
+ await page.setViewportSize({width:375,height:812})
+ const project={id:'scope-demo',name:'Studio demo',root:'demo',preset:'general',profile:'Demo'}
+ const plan={body:'Add a filter',agents:['Theo'],kind:'implementation',files:['src/gallery.ts']}
+ const task={project:project.id,id:'a',active:[],created:1,updated:2,revision:1,plans:[plan],tags:[],log:[],pin:false,favorite:false,request:'Add a filter to gallery',status:'blocked'}
+ const calls:string[]=[]
+ await page.route('**/api',route=>{
+   const {op,files,confirm,requestKey}=route.request().postDataJSON()
+   calls.push(op)
+   if(op==='state')return route.fulfill({json:{result:{projects:[project],current:project.id,settings:{},tasks:[task],backups:[],busy:false}}})
+   if(op==='readiness')return route.fulfill({json:{result:{issue:{code:'writer-scope',title:'Theo needs permission',why:'An extra file is needed.',next:'Check the paths.',detail:'File missing',files:['src/controls.ts'],related:[],actions:['resolveScope','check','help'],report:'Add the filter to the shared controls.',declined:task.revision===2,requestKey:String(task.revision)}}}})
+   if(op==='declineScope'||op==='resolveScope'){
+     expect(requestKey).toBe(String(task.revision))
+     if(op==='resolveScope'){
+       expect(confirm).toBe(true)
+       expect(files).toEqual(['src/controls.ts'])
+       task.status='working'
+     }
+     task.revision++
+     return route.fulfill({json:{result:task}})
+   }
+   return route.continue()
+ })
+ await page.goto('/')
+ const button=(name:string)=>page.getByRole('button',{name,exact:true}).first()
+ await button('Manager').click()
+ await page.locator('dialog .task').filter({hasText:task.request}).click()
+ const prompt=page.getByLabel('Permission request')
+ await expect(prompt).toContainText('src/controls.ts')
+ await expect(button('Approve and start work')).toBeDisabled()
+ expect(await prompt.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await button('Decline').press('Enter')
+ await expect(button('Review request')).toBeVisible()
+ expect(calls.includes('resolveScope')).toBe(false)
+ await button('Review request').click()
+ await button('Approve and proceed').click()
+ await expect(page.locator('dialog .state')).toContainText('working')
+ expect(calls.filter(op=>['approve','resolveScope','retry','request','talk','revise'].includes(op))).toEqual(['resolveScope'])
+})
+
 test('phone recovery links to a pending decision and keeps the plan and feedback intact',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  const project={id:'recovery-demo',name:'Studio demo',root:'demo',preset:'game',profile:'Demo'}
@@ -41,6 +81,68 @@ test('phone recovery links to a pending decision and keeps the plan and feedback
  await click('Check again')
  await expect(approval).toBeEnabled()
  expect(calls.filter(op=>['approve','talk','retry','request','finishTask'].includes(op))).toEqual([])
+})
+
+test('Task help can keep protected docs read-only and return a draft for fresh approval without AI',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ const project={id:'studio',name:'Studio demo',root:'demo',preset:'general',profile:'Demo'}
+ const doc='Docs/SOUND.md'
+ const plan={body:'Adjust the sound mix',agents:['Theo'],kind:'implementation',files:['src/audio.ts',doc]}
+ const draft={id:'mix',project:project.id,request:'Adjust the sound mix',status:'draft',active:[],created:1,updated:2,
+   revision:4,plans:[plan],tags:[],log:[],pin:false,favorite:false}
+ const revised={...draft,revision:5,updated:3,plans:[plan,{...plan,files:['src/audio.ts']}],
+   log:[{by:'Office',text:'Kept documentation read-only for plan 2. Docs/SOUND.md',at:3}]}
+ const issue={code:'protected',title:'Protected files',why:'There are pending changes.',next:'Review the file list.',
+   detail:'Pending edits',files:[doc],related:[],actions:['deferDocs','check','help']}
+ const changes:unknown[]=[]
+ const unexpected:string[]=[]
+ const checks:number[]=[]
+ let refreshed=false
+ await page.route('**/api',route=>{
+   const data=route.request().postDataJSON()
+   const send=(result:unknown)=>route.fulfill({json:{result}})
+   if(data.op==='state'){
+     refreshed=changes.length>0
+     return send({projects:[project],current:project.id,settings:{},tasks:[refreshed?revised:draft],backups:[],busy:false})
+   }
+   if(data.op==='readiness'&&data.id===draft.id){
+     checks.push(data.revision)
+     return send(refreshed&&data.revision===revised.revision?{}:{issue})
+   }
+   if(data.op==='deferDocs'){changes.push(data);return send(revised)}
+   if(['settings','voiceStatus'].includes(data.op))return send({})
+   unexpected.push(data.op)
+   return route.fulfill({status:400,json:{error:'Unexpected action'}})
+ })
+ await page.goto('/')
+ await page.getByRole('button',{name:'Manager',exact:true}).first().click()
+ await page.locator('dialog .task').filter({hasText:draft.request}).click()
+ const card=page.getByRole('region',{name:'Approval requirements',exact:true})
+ const keep=card.getByRole('button',{name:'Keep docs read-only',exact:true})
+ const approve=page.getByRole('button',{name:'Approve and start work',exact:true})
+ const paths=page.getByLabel(/Approved paths/)
+ await expect(card).toContainText(doc)
+ await expect(keep).toBeEnabled()
+ await expect(paths).toHaveValue(plan.files.join('\n'))
+ await page.getByLabel('Request revisions').fill('Check the sound mix')
+ await expect(approve).toBeDisabled()
+ await card.getByRole('button',{name:'Ask Rowan for help',exact:true}).click()
+ await expect(page.getByLabel('Task to diagnose')).toHaveValue(draft.id)
+ await expect(card).toContainText(doc)
+ await expect(keep).toBeEnabled()
+ expect(changes).toEqual([])
+ await keep.press('Enter')
+ await expect(page.getByRole('status').filter({hasText:'Plan 2 keeps these docs read-only'})).toBeVisible()
+ await expect(page.locator('dialog .state')).toContainText('Waiting for your approval · Plan 2')
+ await expect(paths).toHaveValue('src/audio.ts')
+ await expect(page.getByLabel('Request revisions')).toHaveValue('Check the sound mix')
+ await expect(approve).toBeEnabled()
+ await expect(card).toHaveCount(0)
+ expect(changes).toEqual([{op:'deferDocs',id:draft.id,revision:draft.revision,files:[doc]}])
+ expect(refreshed).toBe(true)
+ expect(checks).toContain(draft.revision)
+ expect(checks.at(-1)).toBe(revised.revision)
+ expect(unexpected).toEqual([])
 })
 
 test('desktop error stays opaque and only the dismiss button clears it',async({page})=>{

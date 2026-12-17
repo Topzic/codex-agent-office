@@ -70,6 +70,8 @@ Turn on **Settings → Plugins → Action Inbox** to see pending plan approvals,
 
 When a review stops, open the saved assignment in Manager. **Resume missing checks** appears when a completed check still matches the approved work, its dependencies and the available evidence. **Run full review** requests a fresh pass. Changed evidence requires fresh checks. A saved check cannot grant final approval.
 
+If local Markdown edits are the only obstacle to starting a mixed implementation, choose **Keep docs read-only** in Manager or Task help when documentation can wait. Pinewater checks the remaining paths and attachments, saves a new draft and waits for your approval. This action costs no AI tokens. Staged, ignored or required paths and unfinished dependent tasks keep their usual protections.
+
 For a known audio brief, enable Audio production and use **Manager → Quick audio plan** to prepare 1–12 private previews without a planning call. Approving the draft starts production and consumes Codex usage.
 
 **Settings → Token usage → Pipeline** breaks usage down by stage and shows command counts, review reuse and the two-task Action Inbox comparison. Repeated commands may be necessary. The comparison measures uncached input plus output and includes a stopped consultation in the earlier run. It measures one run per task and version.
@@ -168,3 +170,14 @@ The server reads a local Python interpreter path from runtime/sound-python.local
 Tasks includes current assignments and previous reports. Settings → Plugins opens a list with one page per plugin. In Sound & Play, the music note toggles playback and the waveform opens the latest pending sound batch. The badge counts pending batches. New installations start with optional plugins off. Disabling either plugin hides its shortcut. The equalizer fills the screen behind the pop filter and rests on a purple baseline.
 
 The last Office setup step and Settings → Plugins share the same switches. Select the plugin name for detailed settings. Audio production applies to the selected project, while music, ambience, voice playback and dictation are browser preferences. Enabling a microphone control does not start recording. Audio production offers an explicit installer for the base tools using uv or Python 3.11–3.13. The optional Stable Audio model requires separate setup and acceptance of its terms.
+
+## Creative reviews and recovery
+
+Open Settings → Plugins and enable Artwork production or Audio production for a project. The same choices appear during Office setup. If an assignment calls for PNG files, open Artwork from Manager or Task help. The palette shortcut is in the Design loft and the waveform is in Sound & Play. Action Inbox can also open pending collections.
+
+- **Approve** saves a single selection privately. **Skip** leaves it out. Use **Revise** to write individual feedback, add shared direction if needed and send only the marked work. No new plan is needed for a creative revision. Unsent feedback stays in this browser. Private previews and committed review decisions live on the office computer.
+- **Artwork** accepts visible PNGs up to 8 MB and 16 megapixels. Click a preview to expand it, compare versions, zoom or check cropping with the menu mockup. Image generation sends the displayed brief, relevant versions and references to Codex after confirmation. It consumes your allowance and depends on account and model access. The first successful delivery verifies the connection. Import remains available independently.
+- **Audio** supports waveform seeking, looping, audition volume, version playback and restoration. Export only the approved selection for handoff. The original exported WAVs remain unchanged when a revision creates new takes.
+- **Project style** saves future creative direction. Individual revision notes apply to the requested item. Review the asset list and implementation scope separately before Unity changes. Back up the office data directory including private artwork and sound files alongside the database.
+
+When an employee needs a scope change, Manager and Task help show the affected files and the consequence of approving. A local script request is limited to an isolated JavaScript calculation over the displayed text files. It has no host shell, disk or network access. Declining leaves the work paused. Reopen the request or give a different approach without restarting planning.

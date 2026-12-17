@@ -242,9 +242,10 @@ class Lodge extends Phaser.Scene {
   }
 }
 
-export default function Room({studio,music,view,select,scale,onSpace}:{studio?:{pending:number};music:Link['music'];view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
+export default function Room({art,studio,music,view,select,scale,onSpace}:{art?:{pending:number};studio?:{pending:number};music:Link['music'];view:View;select:Link['select'];scale:Link['scale'];onSpace:Link['onSpace']}){
   const parent=useRef<HTMLDivElement>(null)
   const [status,setStatus]=useState('Opening the studio…')
+  const artButton=useRef<HTMLButtonElement>(null)
   const musicButton=useRef<HTMLButtonElement>(null),soundButton=useRef<HTMLButtonElement>(null)
   function position(left:number,top:number,zoom:number,width:number,height:number){
     function pin(button:HTMLButtonElement|null,x:number,y:number){
@@ -257,6 +258,7 @@ export default function Room({studio,music,view,select,scale,onSpace}:{studio?:{
         if(button.style.transform!==transform)button.style.transform=transform
       }
     }
+    pin(artButton.current,430-W,286)
     pin(musicButton.current,402,298)
     pin(soundButton.current,576,306)
   }
@@ -273,6 +275,10 @@ export default function Room({studio,music,view,select,scale,onSpace}:{studio?:{
   return <><div className="canvas" ref={parent} aria-label="Connected studio. Drag to pan, use left and right arrows to change rooms, scroll to zoom, or select a person."/>
     {music.enabled&&<button hidden ref={musicButton} className="desk-badge" aria-pressed={music.playing} title={music.playing?'Pause desk music':'Play desk music'} aria-label={music.playing?'Pause desk music':'Play desk music'} onClick={()=>void music.toggle()}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h4V3h5v9h-1v1h-3v-1H9v-2h1V9h2V6H9v1H7v6H6v1H3v-1H2v-2h1v-1h2z"/></svg>
+    </button>}
+    {art&&<button hidden ref={artButton} className="desk-badge sound-inbox" aria-label="Open artwork review" title="Open artwork review" onClick={()=>select('Artwork production')}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path fillRule="evenodd" d="M1 2h14v12H1zm2 2v7h1V9h2V7h2v2h2v2h3V4zm7 1h2v2h-2z"/></svg>
+      {art.pending>0&&<b>{art.pending}</b>}
     </button>}
     {studio&&<button hidden ref={soundButton} className="desk-badge sound-inbox" aria-label="Open sound review" title="Open sound review" onClick={()=>select('Audio production')}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 7h2v3H1zm3-3h2v9H4zm3-2h2v12H7zm3 3h2v7h-2zm3 2h2v3h-2z"/></svg>

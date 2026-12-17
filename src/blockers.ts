@@ -27,6 +27,9 @@ export function playtest(t:Task){
    !t.log.slice(t.log.indexOf(qa)+1).some(e=>e.by==='Verification evidence')
 }
 export function displayStatus(t:Task):string{
+ if(t.recovery?.code==='art'||(!t.recovery&&!t.art&&t.status==='draft'&&t.plans?.at(-1)?.files?.some(f=>/\.png$/i.test(f))))return 'Waiting for artwork'
+ if(t.recovery?.code==='writer-scope')return 'Permission needed'
+ if(t.recovery?.code==='writer-evidence')return 'Waiting for guidance'
  if(t.recovery?.code==='dependency')return 'Waiting for another assignment'
  if(t.recovery&&t.status==='draft')return 'Needs your attention'
  if(t.status==='implemented'||t.status==='decision')return 'Ready for your approval'
@@ -34,6 +37,7 @@ export function displayStatus(t:Task):string{
  if(t.status==='paused')return 'Ready to resume'
  if(t.status==='working'&&t.log.findLast(e=>e.by==='Director')?.text.startsWith('Requested changes'))return 'Changes requested'
  if(t.status!=='blocked')return t.status
+ if(artImportReview(t))return 'Check Unity import'
  if(t.canRestoreReview)return 'Saved review available'
  if(reviewReady(t))return 'Playtest received'
  if(playtest(t))return 'Ready to playtest'
@@ -50,6 +54,10 @@ export function failureReason(t:Task){
  return event?.text||t.summary||''
 }
 
+export function artImportReview(t:Task){
+ return !!(t.art&&t.patch&&!t.summary&&!t.canRestoreReview&&/^Unity artwork changed\. Review Assets\/PinewaterArt\/PW_[a-f0-9-]+\.png\.meta$/.test(failureReason(t)))
+}
+
 export function blocker(t:Task){
  if(t.recovery?.code==='dependency')return {...t.recovery,unity:false}
  if(t.status!=='blocked')return
@@ -57,6 +65,7 @@ export function blocker(t:Task){
  const report=!!t.summary&&reason===t.summary
  const detail=/specialist requested a scope decision/i.test(reason)?t.log.findLast(e=>!e.frame&&!['Office','Rowan help','Unity QA','System','Director'].includes(e.by))?.text||reason:reason
  const card=(title:string,why:string,next:string,unity=false)=>({title,why,next,unity})
+ if(artImportReview(t))return card('Check Unity artwork import','Unity rewrote a sprite settings file after the artwork was saved. The implementation is still on disk.','Open Manager to verify the images and settings. If they match, continue review without generating new images or a new plan.')
  if(t.canRestoreReview)return card('Saved review available','The revision stopped before it replaced the earlier edits.','In Manager, choose Return to saved review. Pinewater checks the files first. This uses no Codex tokens.')
  if(/^(revision stopped|the writer returned no changes)/i.test(reason)&&t.patch&&!/Unity verification|Play Mode/i.test(reason))
    return card('No new changes applied','Your earlier work is ready for a decision. The latest request did not change it.',t.audio?'Choose New sound previews for new clips or Request code changes for existing clips.':'Review the saved work and approve it if satisfied, or describe the remaining change.')

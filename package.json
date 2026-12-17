@@ -25,6 +25,7 @@
     "lucide-react": "^0.577.0",
     "phaser": "3.90.0",
     "pngjs": "^7.0.0",
+    "quickjs-emscripten": "0.31.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",

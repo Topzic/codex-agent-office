@@ -1,3 +1,4 @@
+import {checkArtwork} from './artFiles.ts'
 import {createHash} from 'node:crypto'
 import {mkdirSync,rmdirSync,existsSync,lstatSync,realpathSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {join,resolve} from 'node:path'
@@ -59,8 +60,11 @@ AudioImporter:
 `)
 }
 export function checkAssets(root:string,assets:Asset[]){
+ const art=assets.filter(a=>a.path.startsWith('Assets/PinewaterArt'))
+ if(art.length)checkArtwork(root,art)
+ if(art.length===assets.length)return
  folder(root,'Assets','PinewaterAudio','Resources')
- for(const a of assets){
+ for(const a of assets.filter(a=>!art.includes(a))){
    if(!folders.some(f=>a.path===f+'.meta')&&!/^Assets\/PinewaterAudio\/Resources\/PW_[-\w]+\.wav(\.meta)?$/.test(a.path)||hash(read(join(root,a.path)))!==a.hash)throw Error('Unity audio changed. Review '+a.path)
  }
 }

@@ -75,6 +75,10 @@ export function createOffice(dir:string,dist:string,port:number){
          return send(200,{result:await currentReviewPreview(service.work,t,service.db.project(t.project))})
        }
        if(op==='readiness')return send(200,{result:readiness(service.work,service.db.task(text(body.id)),body.revision)})
+       if(op==='art'){
+         const {art}=await import('./art.ts')
+         return send(200,{result:await art(service.work,body)})
+       }
        if(op==='sounds')return send(200,{result:await sounds(service.work,body)})
        if(op==='shutdown'){
          if(body.confirm!==true||service.work.jobs.size)throw Error('Confirm shutdown after all work stops.')
@@ -99,6 +103,7 @@ export function createOffice(dir:string,dist:string,port:number){
          if(!blocker(task)?.unity)throw Error('Open a blocked Unity assignment.')
          return send(200,{result:await unityStatus(service.db.project(task.project).root)})
        }
+       if(op==='resolveScope'&&body.runCheck===true)await (await import('quickjs-emscripten')).getQuickJS()
        const result=service.command(op,body)
        if(!['state','search','profile','guide','readme'].includes(op))emit()
        return send(200,{result})

@@ -46,6 +46,7 @@ function unique(paths:string[]){
 }
 
 function validateText(path:string,content:string){
+  if(/\.(?:png|jpe?g|gif|tiff?|webp|wav|ogg|mp3|mp4|zip|dll|exe|pdf|psd|fbx|glb)$/i.test(path))fail('Use an approved asset handoff for binary files: '+path)
   if(typeof content!=='string' || /[\uD800-\uDFFF]/u.test(content) || content.includes('\0')
     || Buffer.byteLength(content)>maxBytes)fail('Only UTF-8 text files up to 2 MiB are supported: '+path)
   if(/-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[a-zA-Z0-9_-]{25,}/.test(content))
@@ -120,6 +121,17 @@ function repository(root:string,paths:string[]):Repository|null{
   return {top,head,branch,status,index}
 }
 
+// Keep Git's NUL-delimited records separate. Human-readable messages cannot
+// reliably identify paths containing commas, spaces or status-like text.
+export class PendingFiles extends Error {
+  rows:string[]
+  constructor(status:string){
+    const rows=status.split('\0').filter(Boolean)
+    super('Protected pending or ignored files. Resolve before re-planning: '+rows.join(', '))
+    this.rows=rows
+  }
+}
+
 function clean(root:string,paths:string[],owned:Edit[]=[]){
   if(!paths.length)return
   const ignored=git(root,['check-ignore','-z','--stdin'],{input:paths.join('\0')+'\0',optional:true})
@@ -128,7 +140,7 @@ function clean(root:string,paths:string[],owned:Edit[]=[]){
   // An empty path list would make Git inspect unrelated files.
   const extra=paths.filter(path=>!owned.some(edit=>edit.path===path))
   const dirty=extra.length?git(root,['status','--porcelain=v1','-z','--ignored','--untracked-files=all','--no-renames','--',...extra]):''
-  if(dirty)fail('Protected pending or ignored files. Resolve before re-planning: '+dirty.split('\0').filter(Boolean).join(', '))
+  if(dirty)throw new PendingFiles(dirty)
   const flags=git(root,['ls-files','-v','-z','--',...paths])
   if(flags.split('\0').some(line=>line && !line.startsWith('H ')))fail('Protected Git index flags. Cannot safely edit the selected files.')
 }
@@ -179,7 +191,7 @@ export function matchingPendingPaths(root:string,paths:string[],receipt:Receipt)
 export function captureContinuation(root:string,paths:string[],prior:Receipt[]){
   try{return {baseline:capture(root,paths),base:undefined,sources:[] as Receipt[]}}
   catch(error){
-    if(!(error instanceof Error)||!error.message.startsWith('Protected pending or ignored files.'))throw error
+    if(!(error instanceof PendingFiles))throw error
     const owned=new Map<string,{edit:Edit,original:Snapshot,mode:number}>()
     const sources:Receipt[]=[]
     const assets=new Map<string,Asset>()
@@ -223,7 +235,7 @@ export function checkPendingAssets(root:string,receipt:Receipt){
   if(!receipt.assets?.length)return
   const files=receipt.assets.map(a=>a.path)
   if(git(root,['ls-files','-z','--',...files])||git(root,['check-ignore','-z','--stdin'],{input:files.join('\0')+'\0',optional:true}))
-    fail('Previous audio assets are staged, tracked or ignored. Review before continuing.')
+    fail((files.some(f=>f.startsWith('Assets/PinewaterArt'))?'Previous artwork or attached files':'Previous audio assets')+' are staged, tracked or ignored. Review before continuing.')
 }
 
 export function captureRevision(root:string,previous:Receipt,paths:string[]):Baseline{
@@ -402,7 +414,7 @@ function commit(root:string,receipt:Receipt,message:string,preview:boolean){
         fail('A Git filter changed the reviewed content: '+edit.path)
     }
     for(const a of receipt.assets??[]){
-      if(stage(['rev-parse',':./'+a.path]).trim()!==stage(['hash-object','--no-filters','--',a.path]).trim())fail('Git changed an approved audio asset: '+a.path)
+      if(stage(['rev-parse',':./'+a.path]).trim()!==stage(['hash-object','--no-filters','--',a.path]).trim())fail('Git changed an approved asset: '+a.path)
     }
     const entries=stage(['ls-files','--stage','--full-name','-z','--',...paths])
     const prior=existsSync(index)
