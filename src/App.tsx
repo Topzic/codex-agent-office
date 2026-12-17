@@ -32,6 +32,7 @@ import {spaces,type Panel,type View} from './view'
 import {type Task,type Snapshot,running,planOf} from './domain'
 import {rolesFor,teamFor} from './roles'
 import {useOffice,type Action} from './client'
+import {deskCast} from './deskCast'
 import Assignment,{RecordButton} from './Manager'
 import {EmployeeDetails,Portrait,Projects} from './Projects'
 import Archive from './Archive'
@@ -215,14 +216,19 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const answering=chats.filter(c=>c.question)
  const employee=roles.find(r=>'person:'+r.name===panel)
  const level=view.progress?levelOf(tasks):0
+ const deskScenes=openChats.map(chat=>({
+   chat,cast:deskCast(chat,roles,tasks.find(t=>t.chatId===chat.id&&t.id===chat.tasks.at(-1)),now)
+ }))
  const employees=roles.map(r=>{
    const job=active.find(t=>t.active.includes(r.name))
-   const conversation=openChats.find(c=>c.active.includes(r.name))
+   const actual=openChats.find(c=>c.active.includes(r.name))
+   const visual=!actual&&!job?deskScenes.find(scene=>scene.cast.has(r.name))?.chat:undefined
+   const conversation=actual??visual
    const latest=tasks.find(t=>!t.archived&&!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency'||t.recovery?.code==='art')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
    const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
    const status=conversation?(conversation.phase==='thinking'?'planning':conversation.phase==='reviewing'?'reviewing':'working'):
      job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
-   return {...r,state:status,caption:conversation?chatStateLabel(conversation):latest?displayStatus(latest):status}
+   return {...r,state:status,caption:visual?'Desk animation · '+status:conversation?chatStateLabel(conversation):latest?displayStatus(latest):status}
  })
  useEffect(()=>{
    const id=setInterval(()=>tick(Date.now()),2000)

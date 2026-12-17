@@ -214,3 +214,7 @@ Under **Tasks → Assignments**, choose **Archive** on a task. Find it under **T
 Under **Settings → Plugins → Audio production**, select a batch and choose **Archive batch**. Open **Archives** and choose **Unarchive** to return a batch to the sound desk with its takes and decisions intact. Archived batches leave the pending count. The archive never moves project files or deletes audio.
 
 **Action Inbox** opens on Active. Switch to Archived beside Category to find archived requests that still need a decision. Choose Unarchive to return one to Active. Only active items count toward the badge. Completed work stays in Tasks.
+
+### Desk activity
+
+The office uses the current team, chat phase, names and work descriptions to animate relevant desks alongside Rowan. Team labels inferred activity as **Desk animation**. This visual cue may approximate the specialty. It never starts another conversation or spends tokens. Existing consultations, assignments and reviews run as before.
