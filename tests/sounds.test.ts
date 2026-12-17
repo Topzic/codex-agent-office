@@ -41,14 +41,24 @@ test('project batches isolate preview files and export only the chosen revision'
    }
    const a=await call('render',{brief,designer:true})
    const batch=a.batches[0].id
+   const originalClips=(await call('status')).batches[0].clips
+   const archived=(await call('archive',{batch,archived:true})).batches[0]
+   assert.equal(archived.archived,true)
+   assert.equal(service.state().pendingAudio?.length,0)
+   assert.equal(service.state().archivedAudio?.[0].id,batch)
+   await assert.rejects(call('archive',{batch,archived:false}))
+   const restored=(await call('archive',{batch,archived:false,revision:archived.revision})).batches[0]
+   assert.equal(service.state().pendingAudio?.length,1)
+   assert.equal(service.state().archivedAudio?.length,0)
+   assert.deepEqual(restored.clips,originalClips)
    await assert.rejects(call('listen',{batch,index:0,project:second}))
-   await assert.rejects(call('approve',{batch,selected:[9]}))
-   const saved=(await call('approve',{batch,selected:[0],feedback:'softer'})).batches[0]
+   await assert.rejects(call('approve',{batch,revision:restored.revision,selected:[9]}))
+   const saved=(await call('approve',{batch,revision:restored.revision,selected:[0],feedback:'softer'})).batches[0]
    assert.deepEqual(readdirSync(saved.folder!).sort(),['1-First-cue.wav','manifest.json'])
    const file=join(saved.folder!,saved.clips[0].file!)
    const original=readFileSync(file)
-   await assert.rejects(call('approve',{batch,selected:[1]}))
-   const revised=await call('render',{batch,brief:'softer',designer:true})
+   await assert.rejects(call('approve',{batch,revision:saved.revision,selected:[1]}))
+   const revised=await call('render',{batch,revision:saved.revision,brief:'softer',designer:true})
    assert.equal(revised.batches[0].clips.length,1)
    assert.deepEqual(readFileSync(file),original)
    const changed=revised.batches[0].id

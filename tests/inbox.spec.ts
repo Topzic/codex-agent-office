@@ -7,6 +7,7 @@ for(const width of [390,1440]){
    const plan={body:'Polish the layout',agents:['Theo'],kind:'implementation',files:['src/gallery.ts']}
    const base={project:'North',active:[],created:1,updated:5,revision:1,plans:[plan],tags:[],log:[],pin:false,favorite:false}
    const tasks=[
+     {...base,id:'saved',request:'Saved captions',status:'draft',archived:true},
      {...base,id:'draft',request:'Polish captions',status:'draft'},
      {...base,id:'review',request:'Check contrast',status:'implemented',patch:'Saved work'},
      {...base,id:'held',request:'Resolve conflict',status:'blocked'},
@@ -16,7 +17,8 @@ for(const width of [390,1440]){
      {...base,id:'trash',request:'Deleted layout',status:'draft',trashed:true}
    ]
    const pendingAudio=[{project:'North',id:'take-b',title:'Soft clicks',owner:'Ben',pending:true,updated:6}]
-   const state={projects,current:'North',settings:{},tasks,backups:[],busy:false,pendingAudio,soundDesk:{pending:1,ready:true}}
+   const archivedAudio=[{project:'North',id:'take-c',title:'Quiet steps',owner:'Ben',pending:true,updated:7,revision:3}]
+   const state={archivedAudio,projects,current:'North',settings:{},tasks,backups:[],busy:false,pendingAudio,soundDesk:{pending:1,ready:true}}
    const batches=['take-a','take-b'].map(id=>({id,brief:id,clips:[{recipe:{name:id+' click',source:'synth'}}]}))
    const unexpected:string[]=[]
    await page.route('**/api',route=>{
@@ -24,6 +26,18 @@ for(const width of [390,1440]){
      const send=(result:unknown)=>route.fulfill({json:{result}})
      if(op==='state')return send(state)
      if(op==='switch'&&projects.some(p=>p.id===id)){state.current=id;return send(true)}
+     if(op==='sounds'&&mode==='archive'){
+       const {batch,archived,revision}=route.request().postDataJSON()
+       if(batch==='take-c'&&archived===false&&revision===3){
+         pendingAudio.push(...archivedAudio.splice(0))
+         return send({})
+       }
+     }
+     if(op==='archiveTask'&&id==='saved'&&route.request().postDataJSON().archived===false){
+       const saved=tasks.find(t=>t.id===id)
+       if(saved&&'archived' in saved)saved.archived=false
+       return send({})
+     }
      if(op==='sounds'&&mode==='status')return send({enabled:true,ready:true,artist:'Ben',library:[],batches})
      if(['readiness','settings','voiceStatus'].includes(op))return send({})
      unexpected.push(op+(mode?'/'+mode:''))
@@ -53,6 +67,28 @@ for(const width of [390,1440]){
    for(const name of ['Deleted layout','Finished layout','Work in progress'])await expect(row(name)).toHaveCount(0)
    expect(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1)).toBe(true)
    await page.screenshot({path:'test-results/action-inbox-'+width+'.png'})
+   await expect(row('Saved captions')).toHaveCount(0)
+   await expect(row('Quiet steps')).toHaveCount(0)
+   await button('Archived').click()
+   await expect(row('Soft clicks')).toHaveCount(0)
+   await expect(row('Saved captions')).toBeVisible()
+   await expect(row('Quiet steps')).toBeVisible()
+   await expect(host.getByRole('status')).toHaveText('2 results')
+   await page.screenshot({path:'test-results/archived-inbox-'+width+'.png'})
+   await category.selectOption('audio')
+   await expect(row('Saved captions')).toHaveCount(0)
+   await expect(row('Quiet steps')).toBeVisible()
+   await row('Quiet steps').click()
+   await expect(row('Quiet steps')).toHaveCount(0)
+   await category.selectOption('approval')
+   await row('Saved captions').click()
+   await expect(row('Saved captions')).toHaveCount(0)
+   await category.selectOption('audio')
+   await button('Active').click()
+   await expect(row('Quiet steps')).toBeVisible()
+   await expect(category).toHaveValue('audio')
+   await category.selectOption('all')
+   await expect(row('Saved captions')).toBeVisible()
    await project.selectOption('South')
    await expect(row('Resume layout')).toBeVisible()
    await expect(row('Soft clicks')).toHaveCount(0)

@@ -122,7 +122,7 @@ function Editor({project,chat,action,inspect,mic,player,compact,parent,slot,disa
     <Dictation mic={mic} current sending={busy||blocked} recording={player.record}
       draft={draft.text} write={write} submit={()=>void send()}
       direct={direct&&!draft.text.trim()?text=>{write(text);void send(text)}:undefined}
-      message={{placeholder,send:steer?'Send guidance':'Send message',plan,
+      message={{compact,placeholder,shortHint:!steer&&!chat?.proposal?(plan?'Plan with Rowan…':'Ask Rowan…'):undefined,send:steer?'Send guidance':'Send message',plan,
         attach:!steer&&!file?attach:undefined,blocked:!draft.text.trim()&&!file,
         setPlan:next=>void run(async()=>{await action('setPlanMode',{...target,plan:next})})}}/>
     {!compact&&<small>{steer?'Guidance goes to the active run. Plan changes apply to your next turn.':!plan?'Plan is off. Work requests can change project files immediately.':chat?.proposal?'Send feedback to revise the proposal.':'Rowan will ask before making changes.'}</small>}

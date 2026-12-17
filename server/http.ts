@@ -31,7 +31,7 @@ export function createOffice(dir:string,dist:string,port:number){
    if(req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host))return send(403,'Local access only.')
    try{
      const path=new URL(req.url!,'http://'+host).pathname
-     if(path==='/health')return send(200,{name:'Pinewater Office',version:1})
+     if(path==='/health')return send(200,{name:'Pinewater Office',version:2})
      if(path==='/events'){
        if(!req.headers.cookie?.split('; ').includes('studio='+token))return send(403,'Reload office.')
        res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
@@ -129,7 +129,7 @@ export function createOffice(dir:string,dist:string,port:number){
      }
      if(extname(file)==='.html'){
        res.setHeader('Set-Cookie','studio='+token+'; Path=/; HttpOnly; SameSite=Strict')
-       content=Buffer.from(content.toString().replace('<head>','<head>'+(localSpeechAvailable?'<meta name="local-speech">':'')+'<meta name="studio-token" content="'+token+'">'))
+       content=Buffer.from(content.toString().replace('<head>','<head><meta name="office-api" content="2">'+(localSpeechAvailable?'<meta name="local-speech">':'')+'<meta name="studio-token" content="'+token+'">'))
      }
      res.writeHead(200,{'Content-Type':mime[extname(file)]})
      res.end(content)

@@ -48,9 +48,11 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
  const [volume,setVolume]=useState(0.8),[elapsed,time]=useState(0),[duration,length]=useState(0),[loop,repeat]=useState(false)
  const player=useRef<HTMLAudioElement>(null),generation=useRef(0)
  const api=(mode:string,body={})=>request('sounds',{mode,project,...body})
- const pending=studio?.batches.filter(b=>!b.dismissed&&(!b.folder||(!b.revisionSent&&b.clips.some(c=>c.decision==='revise'))))??[]
+ const batches=studio?.batches.filter(b=>!b.archived)??[]
+ const archived=studio?.batches.filter(b=>b.archived)??[]
+ const pending=batches.filter(b=>!b.dismissed&&(!b.folder||(!b.revisionSent&&b.clips.some(c=>c.decision==='revise'))))??[]
  const label=(b:Batch)=>b.dismissed?'Skipped':b.folder?pending.includes(b)?'Revisions due':'Exported':'Pending'
- const batch=studio?.batches.find(a=>a.id===current)??studio?.batches.find(a=>!!current&&(a.chatTask===current||a.origin===current))??pending[0]??studio?.batches[0]
+ const batch=batches.find(a=>a.id===current)??batches.find(a=>!!current&&(a.chatTask===current||a.origin===current))??pending[0]??batches[0]
  const conversation=tasks.find(t=>t.chatId&&t.id===batch?.chatTask)
  const artist=studio?.artist
  const locked=!!batch?.folder
@@ -94,6 +96,10 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
    try{
      const data:Studio=await api(mode,body)
      set(data)
+     if(mode==='archive'){
+       select(body.archived?'':String(body.batch))
+       message(body.archived?'Batch moved to Archives.':'Batch restored.')
+     }
      if(mode==='preference'){prefer(undefined);message('Project audio style saved.')}
      if(mode==='dismiss'){if(next&&next.id!==key)select(next.id);message('Batch skipped. Open it from the list to reconsider.')}
      if(mode==='pick'){
@@ -184,22 +190,31 @@ export default function SoundStudio({project,action,tasks,inspect,initial}:{init
        {stable&&<button disabled={busy||!brief.trim()} onClick={()=>run('render',{brief,stable,recipes:[{source:'stable',name:'Local effect',prompt:brief}]})}>Generate locally · no Codex</button>}
        <small>Local AI needs the downloaded Small-SFX model. Check source rights before using any take.</small>
      </>}
+     <details className="sound-archives">
+       <summary>Archives ({archived.length})</summary>
+       {!archived.length&&<small>Archived sound batches will appear here.</small>}
+       {archived.map(b=><div className="sound-archive" key={b.id}>
+         <span>{b.brief.slice(0,90)}<small>{new Date(b.at).toLocaleString()} · {b.clips.length} takes</small></span>
+         <button disabled={busy} onClick={()=>run('archive',{batch:b.id,revision:b.revision??0,archived:false})}>Unarchive</button>
+       </div>)}
+     </details>
      {batch&&<>
        {conversation&&<button disabled={busy} onClick={()=>void inspect(conversation)}>Return to chat</button>}
        <small>{pending.length} pending batches · Drafts are saved in this browser. Approvals are saved on the office PC.</small>
        <div className="take-bulk">
          <button disabled={busy||!next||next.id===batch.id} onClick={()=>select(next.id)}>Next pending</button>
+         <button disabled={busy} onClick={()=>run('archive',{...target,archived:true})}>Archive batch</button>
          <button disabled={busy} onClick={()=>run('status')}>Refresh batches</button>
        </div>
        <input type="search" aria-label="Find a batch or clip" placeholder="Find a batch or clip" value={query} onChange={e=>search(e.target.value)}/>
        {query.trim()&&<div className="sound-results" aria-label="Matching batches">
-         {studio.batches.map(b=>{
+         {batches.map(b=>{
            const clip=b.clips.find(c=>matches(c.recipe.name,query)||matches(c.recipe.source,query))
            return clip||matches(b.brief,query)?<button key={b.id} disabled={busy} onClick={()=>select(b.id)}>{label(b)} · {clip?.recipe.name??b.brief.slice(0,52)}</button>:null
          })}
        </div>}
        <label>Batch<select aria-label="Audio batch" disabled={busy} value={batch.id} onChange={e=>select(e.target.value)}>
-         {studio.batches.map((b,i)=><option key={b.id} value={b.id}>#{studio.batches.length-i} · {label(b)} · {b.brief.slice(0,50)}</option>)}
+         {batches.map((b,i)=><option key={b.id} value={b.id}>#{batches.length-i} · {label(b)} · {b.brief.slice(0,50)}</option>)}
        </select></label>
        {batch.brief.length>200?<details><summary>Production brief</summary><small>{batch.brief}</small></details>:<small>{batch.brief}</small>}
        <label>Show takes<select aria-label="Filter takes" value={filter} onChange={e=>{stop();view(e.target.value)}}>

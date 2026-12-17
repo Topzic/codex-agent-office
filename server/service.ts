@@ -24,7 +24,7 @@ export class Service {
  state():Snapshot{
    const db=this.db
    const tasks=db.tasks()
-   return {...artDesk(db),artUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('artUsage:'+p.id,[])])),pendingAudio:pendingAudio(db),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
+   return {...artDesk(db),artUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('artUsage:'+p.id,[])])),pendingAudio:pendingAudio(db),archivedAudio:pendingAudio(db,true),soundDesk:soundDesk(db),soundUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('soundUsage:'+p.id,[])])),talkUsage:Object.fromEntries(db.projects().map(p=>[p.id,db.get('talkUsage:'+p.id,[])])),projects:db.projects(),current:db.get('current',''),settings:db.get('settings',{}),
     chats:this.chats.list(tasks),tasks:tasks.map(publicTask),backups:db.backups(),busy:this.work.jobs.size>0}
  }
  command(op:string,b:Record<string,any>){

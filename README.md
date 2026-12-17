@@ -8,7 +8,7 @@ Codex Agent Office is a Windows web app that turns a local project into a shared
 
 ## Chat with Rowan
 
-Open **Manager** or use the office message bar. Chats keep their history, questions, screenshots, plans and assignments together. **New chat** starts with fresh conversation history. Reopen an earlier chat under **Tasks → Chats** or search by its title or a message. Rename, pin, favourite or archive chats from the chat controls.
+Open **Manager** or use the office message bar. On phones, tap **+** for Plan mode, file attachments and optional dictation. Chats keep their history, questions, screenshots, plans and assignments together. **New chat** starts with fresh conversation history. Reopen an earlier chat under **Tasks → Chats** or search by its title or a message. Rename, pin, favourite or archive chats from the chat controls.
 
 | Composer | What happens when you send |
 | --- | --- |
@@ -206,3 +206,11 @@ Open Settings → Plugins and enable Artwork production or Audio production for 
 - **Project style** saves future creative direction. Individual revision notes apply to the requested item. Review the asset list and implementation scope separately before Unity changes. Back up the office data directory including private artwork and sound files alongside the database.
 
 When a classic assignment needs a scope change, Manager and Task help show the affected files and the consequence of approving. A local script request is limited to an isolated JavaScript calculation over the displayed text files. It has no host shell, disk or network access. Declining leaves the work paused. Reopen the request or give a different approach without restarting planning.
+
+### Archiving work
+
+Under **Tasks → Assignments**, choose **Archive** on a task. Find it under **Tasks → Archives** and choose **Unarchive** to bring it back. Archived tasks keep their status, history and contribution to progress. Trash and chat history are separate.
+
+Under **Settings → Plugins → Audio production**, select a batch and choose **Archive batch**. Open **Archives** and choose **Unarchive** to return a batch to the sound desk with its takes and decisions intact. Archived batches leave the pending count. The archive never moves project files or deletes audio.
+
+**Action Inbox** opens on Active. Switch to Archived beside Category to find archived requests that still need a decision. Choose Unarchive to return one to Active. Only active items count toward the badge. Completed work stays in Tasks.

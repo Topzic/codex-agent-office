@@ -11,13 +11,13 @@ const categories: ReadonlyArray<[Filter, string]> = [
   ['audio', 'Audio'], ['art', 'Art']
 ]
 
-export default function ActionInbox({ items, projects, project, filter, onProject, onFilter, onOpen }: Props) {
+export default function ActionInbox({ archived, onArchiveView, items, projects, project, filter, onProject, onFilter, onOpen }: Props) {
   const projectNames = new Map(projects.map(({ id, name }) => [id, name] as const))
 
   return (
     <section className="action-inbox" aria-label="Action Inbox">
       <header className="action-inbox__header">
-        <h2>Needs your attention</h2>
+        <h2>{archived?'Archived actions':'Needs your attention'}</h2>
         <span role="status">{items.length} {items.length === 1 ? 'result' : 'results'}</span>
       </header>
       <div className="action-inbox__filters">
@@ -38,6 +38,10 @@ export default function ActionInbox({ items, projects, project, filter, onProjec
             ))}
           </select>
         </label>
+        <div className="inbox-view" role="group" aria-label="Inbox view">
+          <button type="button" aria-pressed={!archived} onClick={()=>onArchiveView(false)}>Active</button>
+          <button type="button" aria-pressed={archived} onClick={()=>onArchiveView(true)}>Archived</button>
+        </div>
       </div>
       {items.length === 0 ? (
         <p className="action-inbox__empty">No actions match these filters.</p>
@@ -52,7 +56,7 @@ export default function ActionInbox({ items, projects, project, filter, onProjec
                   {projectNames.get(item.project) ?? item.project} · {item.owner}
                 </span>
                 <span>{item.reason}</span>
-                <span className="action-inbox__action">{item.action} <span aria-hidden="true">→</span></span>
+                <span className="action-inbox__action">{archived?'Unarchive':item.action} <span aria-hidden="true">→</span></span>
               </button>
             </li>
           ))}

@@ -1,10 +1,16 @@
 import {test,expect} from '@playwright/test'
 test('sound desk isolates picks and notes when browsing previews',async({page})=>{
  const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click({timeout:5000})
+ const archived=new Set<string>()
  await page.route('**/api',route=>{
    if(route.request().postDataJSON().op==='state')return route.fulfill({json:{result:{projects:[{id:'demo',name:'Sound demo',root:'demo',preset:'general',profile:'Demo'}],current:'demo',settings:{},tasks:[],backups:[],busy:false}}})
    if(route.request().postDataJSON().op!=='sounds')return route.continue()
-   const batches=['Day','Evening'].map(id=>({id,brief:id,clips:[{recipe:{name:id+' bird',source:'Robin'}}]}))
+   const body=route.request().postDataJSON()
+   if(body.mode==='archive'){
+     if(body.archived)archived.add(body.batch)
+     else archived.delete(body.batch)
+   }
+   const batches=['Day','Evening'].map(id=>({id,archived:archived.has(id),at:1,brief:id,clips:[{recipe:{name:id+' bird',source:'Robin'}}]}))
    return route.fulfill({json:{result:{enabled:true,ready:true,artist:'Ben',library:['Robin','Duck'],batches}}})
  })
  await page.goto('/')
@@ -24,6 +30,14 @@ test('sound desk isolates picks and notes when browsing previews',async({page})=
  await expect(page.getByLabel('Revision notes')).toHaveValue('Less rumble')
  await click('Next pending')
  await expect(page.getByRole('button',{name:'Skip',exact:true})).toHaveAttribute('aria-pressed','true')
+ await click('Archive batch')
+ await expect(page.getByLabel('Audio batch')).toHaveValue('Day')
+ await click('Archive batch')
+ await expect(page.getByLabel('Audio batch')).toHaveCount(0)
+ await page.getByText('Archives (2)').click()
+ await page.locator('.sound-archive').filter({hasText:'Day'}).getByRole('button',{name:'Unarchive'}).click()
+ await expect(page.getByLabel('Audio batch')).toHaveValue('Day')
+ await expect(page.getByLabel('Revision notes')).toHaveValue('Less rumble')
  await page.getByText(/Local library ·/).click()
  await page.getByLabel('Search library').fill('duck')
  await expect(page.getByLabel('Duck')).toBeVisible()

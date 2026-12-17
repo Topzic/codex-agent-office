@@ -115,4 +115,69 @@ test('Direct conversation and chat management distinguish a question from work',
   await expect(dialog.locator('.ar-open')).toHaveCount(1)
   await button('Chats').click()
   await expect(dialog.locator('.chat-item')).toHaveCount(2)
+  const row=dialog.locator('.chat-item').first()
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:844})
+    const title=(await row.locator('.chat-link').boundingBox())!
+    const actions=row.locator('.chat-options button')
+    await expect(actions).toHaveCount(4)
+    for(const button of await actions.all()){
+      const box=(await button.boundingBox())!
+      expect(Math.abs(box.height-title.height)).toBeLessThan(1)
+      if(width>510)expect(box.y).toBe(title.y)
+    }
+    await row.screenshot({path:'test-results/chat-row-'+width+'.png'})
+  }
+})
+
+test('mobile footer keeps a single line and a dismissible tools popup',async({page})=>{
+  await addProject(page)
+  await page.locator('dialog[open]').getByRole('button',{name:'Close',exact:true}).click()
+  const footer=page.locator('footer')
+  const editor=footer.locator('textarea')
+  const options=footer.getByRole('button',{name:'Chat options'})
+  const plan=footer.getByRole('button',{name:'Plan mode'})
+  const draft='Can we change how the lake looks at sunset?'
+  for(const width of [320,390,540]){
+    await page.setViewportSize({width,height:690})
+    await editor.fill(draft)
+    await expect(options).toBeVisible()
+    expect((await editor.boundingBox())!.height).toBeLessThanOrEqual(40)
+    expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(72)
+    await expect(footer.getByRole('button',{name:'Send message'})).toBeInViewport({ratio:1})
+    expect(await editor.evaluate(e=>e.scrollHeight<=e.clientHeight)).toBe(true)
+    await expect(plan).toBeHidden()
+    if(width===390){
+      await editor.fill('')
+      await page.screenshot({path:'test-results/phone-footer.png'})
+      await editor.fill(draft)
+    }
+    await options.click()
+    await expect(plan).toBeInViewport({ratio:1})
+    await expect(footer.getByRole('button',{name:'Attach file'})).toBeInViewport({ratio:1})
+    if(width===390)await page.screenshot({path:'test-results/phone-tools.png'})
+    await page.keyboard.press('Escape')
+    await expect(plan).toBeHidden()
+    await options.click()
+    await editor.click()
+    await expect(plan).toBeHidden()
+  }
+  await options.click()
+  await plan.click()
+  await expect(plan).toBeHidden()
+  await expect(editor).toHaveValue(draft)
+  await page.setViewportSize({width:1280,height:800})
+  await expect(plan).toHaveAttribute('aria-pressed','false')
+  await expect(options).toHaveCount(0)
+})
+
+test('a stale office service shows restart instructions before Plan can send',async({page})=>{
+  await page.route('**/*',async route=>{
+    if(route.request().resourceType()!=='document')return route.continue()
+    const response=await route.fetch()
+    await route.fulfill({response,body:(await response.text()).replace('<meta name="office-api" content="2">','')})
+  })
+  await page.goto('/')
+  await expect(page.getByText('Restart Pinewater to finish updating')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Plan mode'})).toHaveCount(0)
 })

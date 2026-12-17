@@ -89,22 +89,22 @@ function itemNotes(value:unknown,ids:number[]){
  }
  return notes
 }
-function pendingBatches(batches:Batch[]){
- return currentBatches(batches).filter(b=>!b.dismissed&&(!b.folder||(!b.revisionSent&&!batches.some(a=>a.parent===b.id)&&b.clips.some(c=>c.decision==='revise'))))
+function pendingBatches(batches:Batch[],archived=false){
+ return currentBatches(batches).filter(b=>Boolean(b.archived)===archived&&!b.dismissed&&(!b.folder||(!b.revisionSent&&!batches.some(a=>a.parent===b.id)&&b.clips.some(c=>c.decision==='revise'))))
 }
 function currentBatches(batches:Batch[]){
  const replaced=new Set(batches.map(b=>b.parent))
  return batches.filter(b=>b.folder||!replaced.has(b.id))
 }
 // The office badge only needs display data. Recipes, paths and WAVs stay at the desk.
-export function pendingAudio(db:Work['db']){
+export function pendingAudio(db:Work['db'],archived=false){
  return db.projects().flatMap(p=>{
    const key='sounds:'+p.id
    if(!db.get(key+':enabled',false))return []
    const owner=teamFor(p).find(r=>r.department==='Audio')?.name??'Audio'
-   return pendingBatches(db.get<Batch[]>(key,[])).map(b=>({
+   return pendingBatches(db.get<Batch[]>(key,[]),archived).map(b=>({
      id:b.id,project:p.id,title:(b.clips[0]?.recipe.name||'Audio previews')+' · '+b.clips.length+' takes',
-     updated:b.at,owner,pending:true
+     updated:b.at,owner,pending:true,revision:b.revision??0
    }))
  })
 }
@@ -165,6 +165,11 @@ export async function sounds(work:Work,b:Record<string,any>,signalControl=new Ab
    finally{work.jobs.delete(id);work.emit()}
  }
  if(batch&&((batch.revision??0)!==(b.revision??0)||b.versionHash!==undefined&&batch.clips[b.index]?.hash!==b.versionHash))throw Error('This batch changed. Refresh batches and check your selection.')
+ if(b.mode==='archive'&&batch&&typeof b.archived==='boolean'){
+   batch.archived=b.archived
+   batch.revision=(batch.revision??0)+1
+   return save()
+ }
  if(b.mode==='dismiss'&&batch){
    if(batch.folder||batch.clips.some(c=>c.decision==='approved')||b.confirm!==true)throw Error('Review your approvals before dismissing a batch.')
    batch.dismissed=true

@@ -417,6 +417,12 @@ export class Work {
    const t=this.db.task(text(b.id)),p=this.db.project(t.project)
    const plan=planOf(t)
    const allowed=(...states:string[])=>{if(!states.includes(t.status))throw Error('Action unavailable for '+t.status)}
+   if(op==='archiveTask'){
+     if(t.trashed||b.revision!==t.revision||typeof b.archived!=='boolean')throw Error('Refresh this task before moving it.')
+     if(running(t.status)||this.jobs.has(t.id))throw Error('Wait for work to finish before archiving.')
+     t.archived=b.archived
+     return this.persist(t)
+   }
    if(t.chatId && !['trash','mark'].includes(op))throw Error('Continue in the linked Rowan conversation.')
    if(op==='trash'){
      if(b.revision!==t.revision||typeof b.trashed!=='boolean')throw Error('Refresh the task before changing it.')

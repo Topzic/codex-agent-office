@@ -80,3 +80,6 @@
   .archive .ar-grid { grid-template-columns: minmax(0,1fr) }
 
 }
+
+.archive .ar-actions button.move-task{grid-column:1/-1;width:100%;height:36px;background:#264840;color:#ddf5df;font-size:14px}
+.archive .chat-tabs{flex-wrap:wrap}

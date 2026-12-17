@@ -151,6 +151,7 @@ function Versions({plans}:{plans:Plan[]}) {
 
 function Marks({task,action,open}:{task:Task;action:Props['action'];open?:()=>void}) {
   return <div className={open?'ar-actions':'ar-row'}>
+    {!task.trashed&&<button className="move-task" disabled={running(task.status)} onClick={()=>void action('archiveTask',{id:task.id,revision:task.revision,archived:!task.archived}).catch(()=>{})}>{task.archived?'Unarchive':'Archive'}</button>}
     {open&&<button title="Open task" aria-label="Open task" onClick={open}><FolderOpen/></button>}
     <button disabled={running(task.status)} aria-label="Pin" title="Pin" aria-pressed={task.pin} onClick={()=>void action('mark',{id:task.id,pin:!task.pin}).catch(()=>{})}><Pin/></button>
     <button disabled={running(task.status)} aria-label="Favourite" title="Favourite" aria-pressed={task.favorite} onClick={()=>void action('mark',{id:task.id,favorite:!task.favorite}).catch(()=>{})}><Star/></button>
@@ -240,6 +241,7 @@ export default function Archive({state,action,inspect,inspectChat}:Props) {
   const [chats,showChats]=useState(false)
   const initial = {project:state.current, category:categories[0], query:'', employee:'',department:'',role:'',tag:'',status:'',from:'',to:'',favorite:false,pin:false}
   const [trash,setTrash]=useState(false)
+  const [archived,setArchived]=useState(false)
   const [filter,setFilter] = useState(initial)
   const [selected,select] = useState('')
   const [period,report] = useState<Period>()
@@ -257,7 +259,7 @@ export default function Archive({state,action,inspect,inspectChat}:Props) {
   const people = state.projects.filter(p=>!filter.project||p.id===filter.project).flatMap(p=>[...presets[p.preset],...p.team?.custom??[]])
   const tags = unique(scoped.flatMap(t=>t.tags)).sort()
   const rows = scoped.filter(t=>{
-    if(Boolean(t.trashed)!==trash)return false
+    if(Boolean(t.trashed)!==trash||(!trash&&Boolean(t.archived)!==archived))return false
     if(search&&!result?.ids?.has(t.id))return false
     if((filter.favorite&&!t.favorite)||(filter.pin&&!t.pin))return false
     if((filter.status&&displayStatus(t)!==filter.status&&t.status!==filter.status)||!matchesCategory(t,filter.category))return false
@@ -280,7 +282,8 @@ export default function Archive({state,action,inspect,inspectChat}:Props) {
   useEffect(()=>{if(selected)top.current?.scrollIntoView({block:'start'})},[selected])
   return <div className="archive" ref={top}>
     {!selectedTask&&<div className="row chat-tabs">
-      <button aria-pressed={!chats} onClick={()=>showChats(false)}>Assignments</button>
+      <button aria-pressed={!chats&&!archived&&!trash} onClick={()=>{showChats(false);setArchived(false);setTrash(false)}}>Assignments</button>
+      <button aria-pressed={!chats&&archived&&!trash} onClick={()=>{showChats(false);setArchived(true);setTrash(false)}}>Archives ({scoped.filter(t=>t.archived&&!t.trashed).length})</button>
       <button aria-pressed={chats} onClick={()=>showChats(true)}>Chats</button>
     </div>}
     {chats?<>
@@ -318,7 +321,7 @@ export default function Archive({state,action,inspect,inspectChat}:Props) {
       </details>
       <div className="ar-bar">
         <small aria-live="polite">{waiting?'Searching…':failed?'Search unavailable':rows.length+(rows.length===1?' record':' records')}</small>
-        <button aria-pressed={trash} onClick={()=>{setTrash(!trash);report(undefined)}}>{trash?'Back to tasks':'Trash ('+scoped.filter(t=>t.trashed).length+')'}</button>
+        <button aria-pressed={trash} onClick={()=>{setTrash(!trash);report(undefined)}}>{trash?(archived?'Back to archives':'Back to tasks'):'Trash ('+scoped.filter(t=>t.trashed).length+')'}</button>
         {active && <button onClick={reset}>Reset filters</button>}
       </div>
       {state.tasks.length>0 && !waiting && !failed && <>

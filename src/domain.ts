@@ -13,6 +13,7 @@ export type Task={
  canRestoreReview?:boolean
  productionBatch?:string
  trashed?:boolean
+ archived?:boolean
  audio?:{batch:string;clips:{file:string;hash:string;path:string}[]}
  id:string;project:string;request:string;status:Status;created:number;updated:number;revision:number
  plans:Plan[];log:Entry[];active:string[];tags:string[];pin:boolean;favorite:boolean;parent?:string;option?:number;writers?:string[]
@@ -21,7 +22,7 @@ export type Task={
 export function wantsNewAudio(message:string){
  return /\b(?:create|produce|generate|design|render|make|record|new|replacement)\b.{0,80}\b(?:sounds?|audio|sfx|clips?|wavs?)\b/i.test(message)
 }
-export type Snapshot={chats?:import('./chatTypes.ts').Chat[];artUsage?:Record<string,Entry[]>;artDesk?:{pending:number};pendingArt?:import('./inboxTypes.ts').AudioItem[];pendingAudio?:import('./inboxTypes.ts').AudioItem[];soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
+export type Snapshot={chats?:import('./chatTypes.ts').Chat[];artUsage?:Record<string,Entry[]>;artDesk?:{pending:number};pendingArt?:import('./inboxTypes.ts').AudioItem[];pendingAudio?:import('./inboxTypes.ts').AudioItem[];archivedAudio?:import('./inboxTypes.ts').AudioItem[];soundDesk?:{pending:number;ready:boolean};soundUsage?:Record<string,Entry[]>;talkUsage?:Record<string,Entry[]>;projects:Project[];current:string;tasks:Task[];settings:Record<string,unknown>;backups:string[];busy:boolean}
 export const running=(s:Status)=>['working','planning','reviewing'].includes(s)
 export const planOf=(t:Task)=>t.plans.at(-1)
 // Prefer the quality lead and a second uninvolved peer. When only one is free,

@@ -29,3 +29,7 @@
 .sound-studio .take-choice>button{min-width:0}
 .sound-studio select{max-width:62%}
 .sound-studio label>input[type=range]{max-width:42%}
+
+.sound-archive{display:flex;align-items:center;gap:10px;border-bottom:1px solid #ffffff22;padding:10px 0}
+.sound-archive span{flex:1;min-width:0;overflow-wrap:anywhere}
+.sound-archives[open]{max-height:40dvh;overflow:auto}

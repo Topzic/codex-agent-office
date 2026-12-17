@@ -27,8 +27,18 @@ form.chat-compose textarea{
 .chat-compose textarea::placeholder{color:#c0cec7;opacity:1}
 .sheet form.chat-compose textarea{flex:0 0 100%;min-height:64px;max-height:min(22dvh,180px);padding:8px;resize:vertical}
 .chat-compose button{flex:none;min-width:42px;min-height:42px}
-.chat-compose button:last-of-type{border-radius:13px}
-.sheet .chat-compose button:last-of-type{margin-left:auto}
+.composer-tools:not([popover]){display:contents}
+.chat-compose>button:last-of-type{border-radius:13px}
+.composer-tools[popover]{
+ position:fixed;inset:auto auto calc(76px + env(safe-area-inset-bottom)) 54px;margin:0;
+ width:min(228px,calc(100vw - 66px));max-height:calc(100dvh - 94px);overflow:auto;
+ padding:6px;background:#152c27;border:1px solid #547367;border-radius:15px;box-shadow:0 8px 24px #0006
+}
+.composer-tools[popover]:popover-open{display:grid;gap:4px}
+footer form.chat-compose .composer-tools[popover] button{width:100%;justify-content:start;gap:10px;padding:10px 12px}
+.composer-tools[popover] .mode-switch span:last-child{margin-left:auto}
+.composer-tools[popover] svg{width:19px;height:19px}
+.sheet .chat-compose>button:last-of-type{margin-left:auto}
 .chat-compose button.mode-switch{
  gap:5px;min-width:max-content;padding:7px 11px;border-radius:12px;
  background:#423831;color:#ffdbbb;border:1px solid #a58466
@@ -51,6 +61,7 @@ form.chat-compose textarea{
 .chat-link .needs-answer,.chat-tabs [aria-pressed=true]{color:var(--gold)}
 .chat-tabs [aria-pressed=true]{background:#3f4f39}
 .chat-options{gap:2px}
+.chat-item>.chat-options{align-self:stretch;align-items:stretch}
 .chat-options button,.chat-rename button,.conversation button{min-width:40px;min-height:42px}
 .sheet .chat-history button.chat-link,.sheet .chat-options button{border:0;padding-inline:6px}
 .chat-options button{color:#bfd5c6}
@@ -116,21 +127,31 @@ form.chat-compose textarea{
 @media(min-width:750px){dialog[open].chat-open{width:min(710px,90vw)}}
 @media(max-width:510px){
  .chat-item{display:grid;grid-template-columns:minmax(0,1fr);padding:4px 0}
- .chat-item .chat-options{justify-content:flex-end}
+ .chat-item:has(>.chat-options){grid-auto-rows:1fr}
+ .chat-item>.chat-options button{flex:1}
  .chat-options button{min-width:44px;min-height:44px}
  .chat-rename{width:100%}
  .chat-card{padding:12px}
  .chat-search select{width:120px;font-size:14px}
- footer .chat-compose button.mode-switch{padding-inline:7px;gap:4px;width:auto}
- footer .mode-switch svg{display:none}
  footer form.chat-compose{gap:4px;padding:5px}
  footer form.chat-compose button{min-height:40px;min-width:40px;padding:7px}
- footer form.chat-compose textarea{font-size:15px}
  .chat-bottom{bottom:190px}
 }
-@media(max-width:360px){footer .chat-compose .mode-switch span:last-child{display:none}}
 @media(max-height:600px){
  .chat-open .conversation>.chat-editor{position:static}
  .chat-bottom{bottom:8px}
  footer form.chat-compose textarea{max-height:42px}
+}
+
+@media(max-width:680px){
+ .studio:has(footer .chat-editor){grid-template-rows:58px minmax(0,1fr) auto}
+ .studio footer:has(.chat-editor){grid-template-columns:auto minmax(0,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+ footer form.dictation.chat-compose{gap:4px;padding:5px}
+ footer form.dictation.chat-compose textarea{font-size:16px;field-sizing:fixed;height:38px;line-height:38px;padding:0 3px;white-space:pre;overflow:hidden}
+ footer .chat-compose>button.chat-more,footer .chat-compose>button.dictate{order:-1}
+ footer .chat-compose>button.chat-more{background:#33564d;color:#ddf5df;padding:8px;border-radius:50%}
+}
+@media(max-width:360px){
+ .studio footer:has(.chat-editor){gap:3px;padding-inline:4px}
+ footer .identity{padding:2px}
 }

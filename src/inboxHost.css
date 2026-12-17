@@ -14,7 +14,7 @@
 .sheet .inbox-host .action-inbox__header{padding:0 1px;box-shadow:none;background:none;border:0;z-index:auto;margin:0;align-items:center}
 .sheet .inbox-host .action-inbox__header h2{font-size:16px;color:var(--gold)}
 .sheet .inbox-host .action-inbox__header span{font-size:14px}
-.sheet .inbox-host .action-inbox__filters{grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:9px}
+.sheet .inbox-host .action-inbox__filters{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;margin:0;gap:9px}
 .sheet .inbox-host .action-inbox label{display:grid;grid-template-columns:minmax(0,1fr);background:none;padding:0;border:0;font-size:14px;gap:5px}
 .sheet .inbox-host .action-inbox label select{width:100%;max-width:100%;min-width:0;min-height:44px;margin:0;padding:8px 5px;border-radius:9px;font:inherit;background:#102522}
 .sheet .inbox-host .action-inbox__list{gap:10px}
@@ -26,4 +26,11 @@
 .sheet .inbox-host .action-inbox__action{grid-area:1/2;margin:0;font-size:13px}
 .sheet .inbox-host .action-inbox__meta{font-size:13px;color:#b8d1c9}
 .sheet .inbox-host .action-inbox__item .action-inbox__action span{display:inline}
-@media(max-width:360px){.sheet .inbox-host .action-inbox__filters{grid-template-columns:1fr}}
+.inbox-view{display:flex;background:#102522;border:1px solid #55796b;border-radius:10px;padding:3px}
+.inbox-view button{font-size:13px;padding:0 9px;min-height:36px;border-radius:7px;color:#c8ded5}
+.inbox-view button[aria-pressed=true]{background:#355e4c;color:#ffda98}
+@media(max-width:600px){
+ .sheet .inbox-host .action-inbox__filters{grid-template-columns:minmax(0,1fr) auto}
+ .action-inbox__filters label:first-child{grid-column:1/-1}
+ .inbox-view button{padding:0 7px}
+}

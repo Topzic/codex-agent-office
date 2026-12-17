@@ -47,6 +47,13 @@ export default function App(){
 function Connected({stop}:{stop:()=>void}){
  const office=useOffice()
  if(!office.state)return <div role="status">{office.error||'Connecting to Pinewater…'}</div>
+ if(!document.querySelector('meta[name="office-api"][content="2"]'))return <main className="sheet">
+   <h1>Restart Pinewater to finish updating</h1>
+   <p>This page is newer than the running office. Reopen Start Office.bat after stopping the old service, then reload any other tabs.</p>
+   {office.state.busy?<p>Wait for active work to finish before restarting.</p>:
+     <button className="primary" onClick={()=>{if(confirm('Stop the local office for all tabs?'))office.action('shutdown',{confirm:true}).then(stop).catch(()=>{})}}>Stop local office</button>}
+   {office.error&&<p role="alert">{office.error}</p>}
+ </main>
  return <Dashboard {...office} state={office.state} stop={stop}/>
 }
 
@@ -154,7 +161,16 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
      await inspect(target)
    }
    goingBack(true)
- },()=>open('Action Inbox'))
+ },()=>open('Action Inbox'),async item=>{
+   if(item.category==='audio'){
+     const batch=state.archivedAudio?.find(b=>b.project===item.project&&b.id===item.id)
+     if(batch)await action('sounds',{mode:'archive',project:item.project,batch:item.id,revision:batch.revision,archived:false})
+   }else{
+     const id=item.category==='art'?state.pendingArt?.find(b=>b.project===item.project&&b.id===item.id)?.task:item.id
+     const task=state.tasks.find(t=>t.id===id&&t.project===item.project&&t.archived&&!t.trashed)
+     if(task)await action('archiveTask',{id:task.id,revision:task.revision,archived:false})
+   }
+ })
  const enabled={'Artwork production':!!state.artDesk,'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
  function choosePlugin(name:PluginPage){
    if(setup){setDetail(name);dialog.current?.scrollTo(0,0)}
@@ -195,14 +211,14 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    if(panel==='Office setup')localStorage.setItem('office.setup.done','1')
    open(null)
  }
- const waiting=tasks.filter(t=>!t.trashed&&['decision','implemented','draft','blocked'].includes(t.status))
+ const waiting=tasks.filter(t=>!t.archived&&!t.trashed&&['decision','implemented','draft','blocked'].includes(t.status))
  const answering=chats.filter(c=>c.question)
  const employee=roles.find(r=>'person:'+r.name===panel)
  const level=view.progress?levelOf(tasks):0
  const employees=roles.map(r=>{
    const job=active.find(t=>t.active.includes(r.name))
    const conversation=openChats.find(c=>c.active.includes(r.name))
-   const latest=tasks.find(t=>!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency'||t.recovery?.code==='art')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
+   const latest=tasks.find(t=>!t.archived&&!t.trashed&&(t.status==='blocked'||t.recovery?.code==='dependency'||t.recovery?.code==='art')&&!playtest(t)&&!reviewReady(t)&&[...(planOf(t)?.agents??[]),'Rowan'].includes(r.name))
    const done=tasks.find(t=>t.verified&&t.finished&&now-t.finished<5000&&(r.name==='Rowan'||planOf(t)?.agents.includes(r.name)))
    const status=conversation?(conversation.phase==='thinking'?'planning':conversation.phase==='reviewing'?'reviewing':'working'):
      job?(job.status==='working'&&planOf(job)?.kind==='research'?'researching':job.status):done?'completed':latest?'blocked':'idle'
@@ -322,7 +338,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    </>}
    {panel&&['Action Inbox','Artwork production','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
-   {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.trashed&&!t.chatId),action,inspect}}/>}
+   {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.archived&&!t.trashed&&!t.chatId),action,inspect}}/>}
    {panel==='Manager'&&(chat&&current?<Conversation key={chat.id} chat={chat} taskId={task?.id} project={current} tasks={tasks} roles={roles} player={player} mic={mic} action={action} inspect={inspectChat} back={()=>navigate('Manager')}
        media={(type,id)=>{if(type==='art')openArt(id);else{setSoundBatch(id);open('Audio production')}}}/>:
      task?<Assignment recover={recover} audition={id=>{setSoundBatch(id);open('Audio production')}} key={task.id+'-'+task.plans.length+'-'+recheck} t={task} tasks={tasks} inspect={inspect} roles={roles} action={action} back={()=>select('')} continueChat={()=>{continueFrom(task.id);select('')}}/>:<>
@@ -339,9 +355,9 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
       <div className="row">
         <button onClick={()=>open('Token usage')}><ChartColumn/>Token usage</button>
         <button onClick={()=>open('person:Rowan')}>Manager instructions</button>
-        {tasks.some(t=>!t.trashed&&!t.chatId)&&<button onClick={()=>{selectHelp('');open('Task help')}}>Task help</button>}
+        {tasks.some(t=>!t.archived&&!t.trashed&&!t.chatId)&&<button onClick={()=>{selectHelp('');open('Task help')}}>Task help</button>}
       </div>
-      {[...waiting,...active,...tasks.filter(t=>!t.trashed&&['deferred','paused'].includes(t.status))].filter(t=>!t.chatId).map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
+      {[...waiting,...active,...tasks.filter(t=>!t.archived&&!t.trashed&&['deferred','paused'].includes(t.status))].filter(t=>!t.chatId).map(t=><RecordButton key={t.id} task={t} select={inspect}/>)}
       <button onClick={()=>open('Tasks')}>Browse previous work</button>
    </>)}
    {panel==='Projects'&&<Projects state={state} action={action} done={()=>navigate('Manager')}/>}
