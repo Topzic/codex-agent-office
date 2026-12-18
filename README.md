@@ -218,3 +218,14 @@ Under **Settings → Plugins → Audio production**, select a batch and choose *
 ### Desk activity
 
 The office uses the current team, chat phase, names and work descriptions to animate relevant desks alongside Rowan. Team labels inferred activity as **Desk animation**. This visual cue may approximate the specialty. It never starts another conversation or spends tokens. Existing consultations, assignments and reviews run as before.
+
+## Pixel Art Studio
+
+Open **Settings → Plugins → Pixel Art Studio** with a project selected. Enabling this plugin also enables the shared Artwork production gallery. For generation, choose a team with an Art department and install Aseprite locally. Pinewater searches the standard Windows install, Steam and a Desktop source build. For another location set the ASEPRITE_PATH environment variable to the absolute executable path before starting the office. Restart the office service after updating the app.
+
+1. Save optional style notes and up to six project-relative reference PNG paths. Each batch snapshots its settings. References supply color frequencies and visible bounds. The latest image is also passed to the model, with an approved sample or revision taking priority.
+2. Choose a square canvas from 8 to 128 pixels, provide names and a brief, then create the batch. Creating the list is local. Approving generation uses Codex for the design. Explicit pixel art requests in Rowan's artwork workflow also use this renderer.
+3. Inspect the first sample at actual size and enlarged, optionally with a pixel grid. Approve it before generating additional sprites. Mark revisions individually. The gallery rejects mismatched dimensions, translucent edges and palettes over 32 colors. Use four or more distinct colors and visible content. Missing transparent padding is filled locally. Invalid designs stop for revision without automatic paid retries.
+4. Download the editable Aseprite file or open a temporary copy on the office PC. Choose Save As to keep edits. Reimport a PNG as a new version. Imported PNGs do not have an editable layer history. Download approved PNGs from the gallery. Game installation remains separate.
+
+Pixel Art Studio builds a fixed Lua drawing script from validated palette indices and sanitized layer names. It runs the local batch renderer with a separate Windows settings directory and compares every exported pixel to the design. The reviewer still decides whether the sprite matches the intended style.

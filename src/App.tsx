@@ -172,7 +172,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
      if(task)await action('archiveTask',{id:task.id,revision:task.revision,archived:false})
    }
  })
- const enabled={'Artwork production':!!state.artDesk,'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
+ const enabled={'Pixel Art Studio':!!state.artDesk?.pixels,'Artwork production':!!state.artDesk,'Action Inbox':box.enabled,'Audio production':!!state.soundDesk,'Desk music':music.enabled,'Staff voices':player.config.enabled,'Dictation':mic,'Office ambience':ambience.enabled}
  function choosePlugin(name:PluginPage){
    if(setup){setDetail(name);dialog.current?.scrollTo(0,0)}
    else navigate(name)
@@ -181,6 +181,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
    const next=!enabled[name]
    try{
      if(name==='Action Inbox')box.enable(next)
+     if(name==='Pixel Art Studio')await action('art',{project:state.current,mode:'pixelEnable',enabled:next})
      if(name==='Artwork production')await action('art',{project:state.current,mode:'enable',enabled:next})
      if(name==='Audio production'){
        const status=await action('sounds',{project:state.current,mode:'enable',enabled:next})
@@ -199,6 +200,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
  const pluginPage=<>
    <button className="back" onClick={()=>{if(setup)setDetail(undefined);else open('Plugins')}}>← Plugins</button>
    {page==='Action Inbox'&&<>{box.controls}{!setup&&box.content}</>}
+   {page==='Pixel Art Studio'&&current&&<ArtStudio pixel project={current.id} tasks={tasks} key={'pixel'+current.id} action={action} inspect={inspect}/>}
    {page==='Artwork production'&&current&&<ArtStudio project={current.id} initial={artTarget} tasks={tasks} task={tasks.find(t=>t.id===artTarget&&!t.chatId)} key={current.id+artTarget} action={action} inspect={inspect}/>}
    {page==='Audio production'&&current&&<SoundStudio initial={soundBatch} tasks={tasks} action={action} inspect={inspect} key={current.id} project={current.id}/>}
    {page==='Desk music'&&music.controls}
@@ -342,7 +344,7 @@ function Dashboard({state:snapshot,action,error,issue,fail,stop}:{issue?:Recover
      <button className="back" onClick={()=>open('Settings')}>← Settings</button>
      {list}
    </>}
-   {panel&&['Action Inbox','Artwork production','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
+   {panel&&['Action Inbox','Pixel Art Studio','Artwork production','Audio production','Desk music','Staff voices','Dictation','Office ambience'].includes(panel)&&pluginPage}
    {panel==='Office setup'&&<Onboarding state={state} action={action} finish={close} plugins={detail?pluginPage:list}/>}
    {panel==='Task help'&&current&&<Talk openArt={openArt} key={current.id} mic={mic} project={current.id} player={player} startListening={false} plugins={()=>open('Plugins')} back={()=>navigate('Manager')} help={{initial:helpTask||undefined,tasks:tasks.filter(t=>!t.archived&&!t.trashed&&!t.chatId),action,inspect}}/>}
    {panel==='Manager'&&(chat&&current?<Conversation key={chat.id} chat={chat} taskId={task?.id} project={current} tasks={tasks} roles={roles} player={player} mic={mic} action={action} inspect={inspectChat} back={()=>navigate('Manager')}

@@ -2,6 +2,7 @@ import type {Project} from '../src/domain.ts'
 import type {ArtBatch,ArtStudioState} from '../src/artTypes.ts'
 import type {Batch} from '../src/soundTypes.ts'
 import {art} from './art.ts'
+import {pixelSize} from './pixels.ts'
 import {digest} from './artFiles.ts'
 import {attachment as illustrations,applyArt} from './artTransfer.ts'
 import type {Generate} from './artCodex.ts'
@@ -51,16 +52,17 @@ export async function produce(work:Work,p:Project,task:RecordTask,controller:Abo
       const studio=await art(work,{mode:'status',project}) as ArtStudioState
       if(!studio.enabled||!studio.artist||!studio.ready)throw Error('Enable Artwork production, assign an artist and check Codex.')
       controller.signal.throwIfAborted()
-      const created=await art(work,{mode:'create',project,brief,names},render,context) as ArtStudioState
+      const pixel=pixelSize(brief)??pixelSize(task.request)
+      const created=await art(work,{mode:'create',project,brief,names,pixel},render,context) as ArtStudioState
       const group=created.batches[0],batch=group.id
       // An interrupted paid run must return to this collection, never repeat.
       db.put(request,batch)
       controller.signal.throwIfAborted()
       const generated=await art(work,{mode:'generate',project,batch,revision:group.revision,
-        items:group.items.map(i=>({item:i.id})),confirm:true},render,context) as ArtStudioState
+        items:(group.pixel?group.items.slice(0,1):group.items).map(i=>({item:i.id})),confirm:true},render,context) as ArtStudioState
       const items=generated.batches.find(b=>b.id===batch)!.items
       const count=items.filter(i=>i.versions.length).length
-      return {batch,summary:count+' of '+items.length+' art previews ready. '+(items.find(i=>i.error)?.error??'')+' Review the versions in Artwork production.'}
+      return {batch,summary:count+' of '+items.length+' art previews ready. '+(items.find(i=>i.error)?.error??'')+(group.pixel?' Review the sample in Pixel Art Studio before generating the rest.':' Review the versions in Artwork production.')}
     }
     const studio=await sounds(work,{mode:'render',project,brief,designer:true},controller,{id:task.id,count:names.length,names})
     if(typeof studio==='string')throw Error('No audio previews returned.')

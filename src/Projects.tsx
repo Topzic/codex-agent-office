@@ -80,6 +80,7 @@ export function EmployeeDetails({role,project,tasks,action,inspect,model}:{role:
    return ()=>{mounted=false}
  },[action,role,project])
  const jobs=tasks.filter(t=>t.active.includes(role.name)||t.log.some(e=>e.by===role.name)||t.plans.some(p=>p.agents.includes(role.name)))
+   .sort((a,b)=>b.created-a.created||b.updated-a.updated)
  return <>
   <div className="entry"><Portrait {...role}/><span>{role.role}<small>{role.department}</small></span></div>
   {project&&guide.dir&&<label className="column">Codex model

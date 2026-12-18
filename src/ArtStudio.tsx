@@ -6,8 +6,9 @@ import type {ArtBatch,ArtItem,ArtStudioState,ArtVersion} from './artTypes'
 import type {Task} from './domain'
 import ArtViewer,{ArtModal,type Slide} from './ArtViewer'
 import './artStudio.css'
+import {PixelSettings,PixelPreview} from './PixelStudio'
 
-type Props={project:string;initial?:string;task?:Task;tasks:Task[];inspect:(t:Task)=>Promise<void>;action:Action}
+type Props={pixel?:boolean;project:string;initial?:string;task?:Task;tasks:Task[];inspect:(t:Task)=>Promise<void>;action:Action}
 type RequestItem={item:string;version?:string;note?:string}
 type Draft={brief:string;names:string;refs:string}
 type Notes={items:Record<string,string>;shared:string}
@@ -114,7 +115,7 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
  const approved=cards.filter(c=>c.item.decision==='approved')
  const revisions=cards.filter(c=>c.note!==undefined)
  const generation=!!studio.artist&&studio.ready&&!locked
- const firstPending=batch.menu&&batch.items[0].decision!=='approved'
+ const firstPending=(batch.menu||batch.pixel)&&batch.items[0].decision!=='approved'
  const toCreate=cards.filter(({item,v},i)=>!v&&item.decision==='pending'&&(!firstPending||i===0))
  const visible=cards.filter(c=>filter==='all'||filter===c.item.decision||filter==='revise'&&c.note!==undefined)
  const slides=visible.filter(c=>!!c.slide.src).map(c=>c.slide)
@@ -157,7 +158,7 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
      </details>
      <div className="art-count"><b>{approved.length} approved</b><span>{pending.length} pending</span><span>{revisions.length} to revise</span><span>{cards.length-pending.length-approved.length} skipped</span></div>
      {batch.menu&&<small>Generated and imported scenes are center-cropped and scaled to 1672 × 941 with nearest-neighbor sampling before review. The original files stay unchanged.</small>}
-     {firstPending&&!locked&&<small>Approve the first scene to set the visual direction before generating the rest.</small>}
+     {firstPending&&!locked&&<small>Approve the first sample to set the visual direction before generating the rest.</small>}
      {!!toCreate.length&&generation&&<button className="primary" disabled={busy} onClick={()=>propose(toCreate.map(({item})=>({item:item.id})))}>
        {firstPending?'Generate first preview':'Generate '+toCreate.length+' preview'+(toCreate.length>1?'s':'')} · uses Codex</button>}
      {!locked&&!generation&&<small>{studio.artist?'Codex is unavailable. Import PNGs or check your connection.':'Add an artist to the team or import PNGs.'}</small>}
@@ -179,9 +180,9 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
        </div>
        {item.error&&<small role="alert">{item.error}</small>}
        {v&&<>
-         <button className="art-thumb" aria-label={'Expand '+item.name} disabled={!slide.src} onClick={()=>expand({slides,initial:slides.indexOf(slide)})}>
+         {batch.pixel&&slide.src?<PixelPreview project={project} item={item.id} batch={batch.id} v={v} src={slide.src} reference={refs[0]?.src}/>:<button className="art-thumb" aria-label={'Expand '+item.name} disabled={!slide.src} onClick={()=>expand({slides,initial:slides.indexOf(slide)})}>
            {slide.src?<><img src={slide.src} alt={item.name}/><Expand/></>:broken.includes(key)?'Image unavailable':'Loading preview…'}
-         </button>
+         </button>}
          <div className="art-line">
            <select aria-label={'Version of '+item.name} value={v.id} onChange={e=>pick({...versions,[item.id]:e.target.value})}>
              {item.versions.map((x,i)=><option key={x.id} value={x.id}>V{i+1} · {x.source==='codex'?'Generated':'Imported'}{item.selected===x.id?' ✓':''}</option>)}
@@ -258,7 +259,7 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
  </>
 }
 
-export default function ArtStudio({project,initial,task,tasks,action,inspect}:Props){
+export default function ArtStudio({pixel,project,initial,task,tasks,action,inspect}:Props){
  const [studio,set]=useState<ArtStudioState>()
  const [switching,toggle]=useState<boolean>()
  const [current,select]=useState(initial)
@@ -274,6 +275,8 @@ export default function ArtStudio({project,initial,task,tasks,action,inspect}:Pr
    wait(true); fail('')
    try{
      const next:ArtStudioState=await action('art',{project,mode,...(mode==='status'||mode==='enable'?{task:task?.id}:mode==='preferences'||mode==='create'?{}:{batch:batch?.id,revision:batch?.revision}),...args})
+     if(mode==='pixelEnable')return await action('art',{project,mode:'status'}).then((s:ArtStudioState)=>{set({...s,batches:s.batches.filter(b=>b.pixel)});return s})
+     if(pixel)next.batches=next.batches.filter(b=>b.pixel)
      if(mode==='create')select(next.batches[0]?.id)
      set(next)
      return next
@@ -299,15 +302,15 @@ export default function ArtStudio({project,initial,task,tasks,action,inspect}:Pr
    {error&&<div role="alert">{error}</div>}
    {(busy||running)&&<small role="status">Working on the office PC…</small>}
    {studio&&<>
-     <details open={!studio.enabled||!batch}>
+     <details open={!studio.enabled||!batch||!!pixel&&!studio.pixels}>
      <summary>Studio settings and new batch</summary>
      <div className="art-stack">
-     <label className="art-enable">Enable for this project<input type="checkbox" checked={switching??studio.enabled} disabled={busy||running} onChange={e=>{
+     <label className="art-enable">Enable for this project<input type="checkbox" checked={switching??(pixel?!!studio.pixels&&studio.enabled:studio.enabled)} disabled={busy||running} onChange={e=>{
        const enabled=e.target.checked
        toggle(enabled)
-       void run('enable',{enabled}).finally(()=>toggle(undefined))
+       void run(pixel?'pixelEnable':'enable',{enabled}).finally(()=>toggle(undefined))
      }}/></label>
-     {studio.enabled&&<>
+     {pixel?studio.enabled&&studio.pixels&&<PixelSettings studio={studio} busy={busy} run={run}/>:studio.enabled&&<>
        <small>{studio.verified?'Image delivery verified':studio.ready?'Codex detected · first generation checks image delivery':'Codex unavailable · import PNGs locally'}. Approvals save privately. Installation is separate.</small>
        <Preferences key={studio.style} studio={studio} busy={busy} run={run}/>
        <details open={!batch||!!task&&!linked}>
@@ -316,7 +319,7 @@ export default function ArtStudio({project,initial,task,tasks,action,inspect}:Pr
        </details>
      </>}
      </div></details>
-     {studio.enabled&&<>
+     {studio.enabled&&(!pixel||studio.pixels)&&<>
        {!batch&&initial&&!task&&<small>This batch could not be found. <button onClick={()=>select(studio.batches[0]?.id)}>Browse gallery</button></small>}
        {batch&&<>
          <select aria-label="Artwork batch" value={batch.id} disabled={busy} onChange={e=>select(e.target.value)}>

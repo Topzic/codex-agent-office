@@ -1,0 +1,50 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempDisposableSync,mkdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import png from 'pngjs'
+import {Service} from '../server/service.ts'
+import {art} from '../server/art.ts'
+import {executable,inspectPixels,pixelSize} from '../server/pixels.ts'
+import type {ArtStudioState} from '../src/artTypes.ts'
+
+test('pixel art requests and imports enforce the native grid and binary alpha',()=>{
+ assert.equal(pixelSize('Native 32×32 pixel art'),32)
+ assert.equal(pixelSize('a landscape illustration'),undefined)
+ assert.throws(()=>pixelSize('16x32 pixel art'))
+ const image=new png.PNG({width:32,height:32})
+ for(let i=0;i<16;i++)image.data.set([20+i*10,100,64,255],4*(33+i))
+ const bytes=()=>png.PNG.sync.write(image)
+ assert.deepEqual(inspectPixels(bytes(),32).bounds,[1,1,16,1])
+ assert.throws(()=>inspectPixels(bytes(),16))
+ image.data[3]=128
+ assert.throws(()=>inspectPixels(bytes(),32),/transparent/)
+})
+test('Aseprite renders a layered sample and waits for approval before the next sprite',{skip:!executable()},async()=>{
+ using temp=mkdtempDisposableSync(join(tmpdir(),'pixel-test-'))
+ const root=join(temp.path,'art')
+ mkdirSync(root)
+ const service=new Service(join(temp.path,'office'),()=>{})
+ try{
+  const project=(service.command('add',{root,preset:'game'}) as {id:string}).id
+  const call=async(mode:string,args={})=>await art(service.work,{project,mode,...args}) as ArtStudioState
+  await call('pixelEnable',{enabled:true})
+  const created=await call('create',{names:['A','B'],brief:'32x32 pixel art'})
+  const batch=created.batches[0]
+  let calls=0
+  service.work.run=async()=>{calls++;return JSON.stringify({palette:['#562b21','#ff9900','#33cc22','#ffffff'],layers:[{name:'Outline',rows:['...1111111','...1111111','...1111111']},{name:'Light',rows:['....234']}]})}
+  const generate=(i:number)=>call('generate',{batch:batch.id,revision:batch.revision,confirm:true,items:[{item:batch.items[i].id}]})
+  await assert.rejects(generate(1),/first sample/)
+  assert.equal(calls,0)
+  const saved=(await generate(0)).batches[0]
+  const first=saved.items[0],v=first.versions[0]
+  assert.ok(v,first.error)
+  assert.equal(v.width,32)
+  assert.equal(v.colors?.length,4)
+  const binary=await art(service.work,{mode:'pixelSource',project,batch:batch.id,item:first.id,version:v.id})
+  assert.equal(Buffer.from(String(binary),'base64').readUInt16LE(4),0xa5e0)
+  assert.equal(calls,1)
+  assert.equal(saved.items[1].versions.length,0)
+ }finally{service.db.close()}
+})
