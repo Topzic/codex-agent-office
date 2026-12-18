@@ -117,6 +117,9 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
  const generation=!!studio.artist&&studio.ready&&!locked
  const firstPending=(batch.menu||batch.pixel)&&batch.items[0].decision!=='approved'
  const toCreate=cards.filter(({item,v},i)=>!v&&item.decision==='pending'&&(!firstPending||i===0))
+ const failed=toCreate.filter(c=>c.item.error&&!c.item.error.startsWith('Not started.'))
+ const generated=cards.filter(c=>c.v).length
+ const remaining=cards.filter(c=>!c.v&&c.item.decision==='pending').length-failed.length
  const visible=cards.filter(c=>filter==='all'||filter===c.item.decision||filter==='revise'&&c.note!==undefined)
  const slides=visible.filter(c=>!!c.slide.src).map(c=>c.slide)
  const disabled=locked||busy
@@ -157,9 +160,15 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
          {src&&<img src={src} alt=""/>}{name.split('/').pop()}</button>)}</div>}
      </details>
      <div className="art-count"><b>{approved.length} approved</b><span>{pending.length} pending</span><span>{revisions.length} to revise</span><span>{cards.length-pending.length-approved.length} skipped</span></div>
+     {batch.pixel&&<div role="status" className="pixel-progress">
+       <progress aria-label="Sprites ready" value={generated} max={cards.length}/>
+       <span>{generated} of {cards.length} ready · {failed.length} failed · {remaining} remaining</span>
+     </div>}
      {batch.menu&&<small>Generated and imported scenes are center-cropped and scaled to 1672 × 941 with nearest-neighbor sampling before review. The original files stay unchanged.</small>}
      {firstPending&&!locked&&<small>Approve the first sample to set the visual direction before generating the rest.</small>}
-     {!!toCreate.length&&generation&&<button className="primary" disabled={busy} onClick={()=>propose(toCreate.map(({item})=>({item:item.id})))}>
+     {batch.pixel&&!!failed.length&&generation&&<button className="primary" disabled={busy} onClick={()=>propose(failed.map(c=>({item:c.item.id})))}>
+       Retry {failed.length} failed {failed.length===1?'sprite':'sprites'} · uses Codex</button>}
+     {!!toCreate.length&&(!batch.pixel||failed.length!==toCreate.length)&&generation&&<button className="primary" disabled={busy} onClick={()=>propose(toCreate.map(({item})=>({item:item.id})))}>
        {firstPending?'Generate first preview':'Generate '+toCreate.length+' preview'+(toCreate.length>1?'s':'')} · uses Codex</button>}
      {!locked&&!generation&&<small>{studio.artist?'Codex is unavailable. Import PNGs or check your connection.':'Add an artist to the team or import PNGs.'}</small>}
      {!!broken.length&&<button onClick={()=>reload(n=>n+1)}>Some images failed to load · Retry</button>}
@@ -179,6 +188,7 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
          <small>{item.busy?'Generating…':item.decision==='approved'?'Approved V'+(accepted+1):item.decision==='skip'?'Skipped':'Pending'}</small>
        </div>
        {item.error&&<small role="alert">{item.error}</small>}
+       {batch.pixel&&generation&&failed.some(c=>c.item===item)&&<button disabled={busy} onClick={()=>propose([{item:item.id}])}>Retry {item.name} · uses Codex</button>}
        {v&&<>
          {batch.pixel&&slide.src?<PixelPreview project={project} item={item.id} batch={batch.id} v={v} src={slide.src} reference={refs[0]?.src}/>:<button className="art-thumb" aria-label={'Expand '+item.name} disabled={!slide.src} onClick={()=>expand({slides,initial:slides.indexOf(slide)})}>
            {slide.src?<><img src={slide.src} alt={item.name}/><Expand/></>:broken.includes(key)?'Image unavailable':'Loading preview…'}
@@ -264,6 +274,7 @@ export default function ArtStudio({pixel,project,initial,task,tasks,action,inspe
  const [switching,toggle]=useState<boolean>()
  const [current,select]=useState(initial)
  const [busy,wait]=useState(false),[error,fail]=useState('')
+ const [generating,setGenerating]=useState(false)
  const working=useRef(false),panel=useRef<HTMLDivElement>(null)
  const batch=studio?.batches.find(b=>b.id===current||b.task===current)??(initial?undefined:studio?.batches[0])
  const conversation=tasks.find(t=>t.chatId&&t.id===batch?.task)
@@ -272,6 +283,7 @@ export default function ArtStudio({pixel,project,initial,task,tasks,action,inspe
  async function run(mode:string,args:object={}){
    if(working.current)return
    working.current=true
+   if(mode==='generate')setGenerating(true)
    wait(true); fail('')
    try{
      const next:ArtStudioState=await action('art',{project,mode,...(mode==='status'||mode==='enable'?{task:task?.id}:mode==='preferences'||mode==='create'?{}:{batch:batch?.id,revision:batch?.revision}),...args})
@@ -281,7 +293,7 @@ export default function ArtStudio({pixel,project,initial,task,tasks,action,inspe
      set(next)
      return next
    }catch(e){fail((e as Error).message);panel.current?.scrollIntoView({block:'start'})}
-   finally{working.current=false;wait(false)}
+   finally{working.current=false;wait(false);setGenerating(false)}
  }
  async function handoff(){
    if(working.current||!batch)return
@@ -293,10 +305,22 @@ export default function ArtStudio({pixel,project,initial,task,tasks,action,inspe
  }
  useEffect(()=>{void run('status')},[project,initial])
  useEffect(()=>{
-   if(!running||busy)return
-   const timer=setTimeout(()=>void run('status'),4000)
-   return ()=>clearTimeout(timer)
- },[running,busy])
+   if(!generating&&(!running||busy))return
+   const controller=new AbortController()
+   let pending=false
+   const timer=setInterval(async()=>{
+     if(pending)return
+     pending=true
+     try{
+       const next:ArtStudioState=await request('art',{mode:'status',project},controller.signal)
+       if(controller.signal.aborted||generating&&!working.current)return
+       if(pixel)next.batches=next.batches.filter(b=>b.pixel)
+       set(next)
+     }catch{/* Keep the saved gallery visible while disconnected. */}
+     finally{pending=false}
+   },2000)
+   return ()=>{clearInterval(timer);controller.abort()}
+ },[running,busy,generating,project,pixel])
  return <div className="art-studio art-stack" ref={panel}>
    <div className="art-line"><strong><Images/>{batch?'Review artwork':'Create artwork'}</strong><button aria-label="Refresh gallery" disabled={busy} onClick={()=>run('status')}><RefreshCw/></button></div>
    {error&&<div role="alert">{error}</div>}

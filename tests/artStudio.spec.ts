@@ -52,3 +52,34 @@ test('artwork keeps per-version notes, asks permission and supports full screen 
  expect(calls).toEqual([[{item:'item-0',version:'two',note:'More light'},{item:'item-1',version:'two',note:'Dark clouds'}]])
  await expect(page.getByLabel('Changes for Daybreak · V2')).toHaveCount(0)
 })
+
+test('pixel gallery retries only missing failures and updates while generation is open',async({page})=>{
+ const project={id:'demo',preset:'game',name:'Demo',root:'demo'}
+ const items=['Sample','Failed','New'].map((name,i)=>({id:name,name,decision:i?'pending':'approved',versions:i?[]:[{id:'v',width:32,height:32}],error:i===1?'Invalid sprite':undefined}))
+ let finish!:()=>void
+ const hold=new Promise<void>(resolve=>{finish=resolve})
+ const calls:unknown[]=[]
+ await page.route('**/api',async route=>{
+   const body=route.request().postDataJSON()
+   const send=(result:unknown)=>route.fulfill({json:{result}})
+   if(body.op==='state')return send({projects:[project],current:'demo',tasks:[],backups:[],settings:{}})
+   if(body.op!=='art')return send({})
+   if(body.mode==='image')return send('')
+   if(body.mode==='generate'){
+     calls.push(body.items)
+     items[1].error=undefined
+     await hold
+   }
+   return send({enabled:true,ready:true,artist:'Maya',pixels:true,aseprite:true,batches:[{id:'batch',pixel:32,revision:1,references:[],items}]})
+ })
+ await page.goto('/')
+ const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click()
+ for(const name of ['Settings','Plugins','Pixel Art Studio'])await click(name)
+ await expect(page.locator('.pixel-progress')).toContainText('1 of 3 ready · 1 failed · 1 remaining')
+ await click('Retry 1 failed sprite · uses Codex')
+ await click('Approve and proceed')
+ try{
+   await expect(page.locator('.pixel-progress')).toContainText('0 failed · 2 remaining',{timeout:8000})
+   expect(calls).toEqual([[{item:'Failed'}]])
+ }finally{finish()}
+})

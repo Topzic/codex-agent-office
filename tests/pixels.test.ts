@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import png from 'pngjs'
 import {Service} from '../server/service.ts'
 import {art} from '../server/art.ts'
-import {executable,inspectPixels,pixelSize} from '../server/pixels.ts'
+import {normalizeDrawing,executable,inspectPixels,pixelSize} from '../server/pixels.ts'
 import type {ArtStudioState} from '../src/artTypes.ts'
 
 test('pixel art requests and imports enforce the native grid and binary alpha',()=>{
@@ -30,7 +30,7 @@ test('Aseprite renders a layered sample and waits for approval before the next s
   const project=(service.command('add',{root,preset:'game'}) as {id:string}).id
   const call=async(mode:string,args={})=>await art(service.work,{project,mode,...args}) as ArtStudioState
   await call('pixelEnable',{enabled:true})
-  const created=await call('create',{names:['A','B'],brief:'32x32 pixel art'})
+  const created=await call('create',{names:['A','B','C'],brief:'32x32 pixel art'})
   const batch=created.batches[0]
   let calls=0
   service.work.run=async()=>{calls++;return JSON.stringify({palette:['#562b21','#ff9900','#33cc22','#ffffff'],layers:[{name:'Outline',rows:['...1111111','...1111111','...1111111']},{name:'Light',rows:['....234']}]})}
@@ -46,5 +46,25 @@ test('Aseprite renders a layered sample and waits for approval before the next s
   assert.equal(Buffer.from(String(binary),'base64').readUInt16LE(4),0xa5e0)
   assert.equal(calls,1)
   assert.equal(saved.items[1].versions.length,0)
+  const approved=await call('decide',{batch:batch.id,revision:saved.revision,item:first.id,decision:'approved',version:v.id})
+  const valid=service.work.run
+  let attempts=0
+  service.work.run=async(...args)=>++attempts===1?'{}':valid(...args)
+  const result=(await call('generate',{batch:batch.id,revision:approved.batches[0].revision,confirm:true,items:saved.items.slice(1).map(i=>({item:i.id}))})).batches[0]
+  assert.match(result.items[1].error!,/palette/)
+  assert.equal(result.items[2].versions.length,1)
+  assert.equal(result.items[0].selected,v.id)
+  const retry=(await call('generate',{batch:batch.id,revision:result.revision,confirm:true,items:[{item:result.items[1].id}]})).batches[0]
+  assert.equal(attempts,3)
+  assert.equal(retry.items[1].versions.length,1)
+  assert.equal(retry.items[2].versions[0].id,result.items[2].versions[0].id)
  }finally{service.db.close()}
+})
+
+test('normalizes keyed palettes and repairs only supported gaps',()=>{
+ const make=(row:string)=>normalizeDrawing(32,{palette:{R:'ff1234',B:'#123456'},layers:[{name:'food',rows:[row]}]}).layers[0].rows[0]
+ assert.equal(make(' rORb0'),'.1112.')
+ assert.throws(()=>make('ROB'),/neighbor/)
+ assert.equal(make('..'+'R'.repeat(32)),'1'.repeat(32))
+ assert.throws(()=>make('R'.repeat(33)),/exceed/)
 })

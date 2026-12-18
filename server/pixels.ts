@@ -40,6 +40,48 @@ export function inspectPixels(bytes:Buffer,size?:number){
 }
 const symbols='123456789ABCDEFGHIJKLMNOPQRSTUVW'
 type Drawing={palette:string[];layers:{name:string;rows:string[]}[]}
+// Keyed palettes remove positional ambiguity. Existing indexed designs still work.
+export function normalizeDrawing(size:number,raw:unknown):Drawing{
+ const d=raw as {palette:Record<string,string>|string[];layers:Drawing['layers']}
+ if(!d?.palette||typeof d.palette!=='object'||!Array.isArray(d.layers)||!d.layers.length||d.layers.length>8)throw Error('Missing sprite palette or layers.')
+ const entries=Array.isArray(d.palette)?d.palette.map((color,i)=>[symbols[i],color]):Object.entries(d.palette)
+ if(!entries.length||entries.length>symbols.length)throw Error('Use 1–32 palette entries.')
+ const keys=new Map<string,string>()
+ const palette=entries.map(([key,color],i)=>{
+   if(!/^[a-zA-Z0-9]$/.test(key)||typeof color!=='string'||!/^#?[a-f0-9]{6}$/i.test(color))throw Error('Use single letter or digit keys and six-digit RGB colors.')
+   keys.set(key,symbols[i])
+   return color.startsWith('#')?color:'#'+color
+ })
+ const layers=d.layers.map(l=>{
+   if(!Array.isArray(l?.rows)||l.rows.length>size*2)throw Error('Invalid sprite rows.')
+   const rows=l.rows.map(row=>{
+     if(typeof row!=='string'||row.length>size*4)throw Error('Invalid sprite row.')
+     return Array.from(row,ch=>{
+       if(ch==='.'||ch===' '||ch==='0'&&!keys.has('0'))return '.'
+       return keys.get(ch)??keys.get(ch.toUpperCase())??keys.get(ch.toLowerCase())??'?'
+     })
+   })
+   return {name:l.name,rows}
+ })
+ // Remove only shared transparent padding when a drawing exceeds its bounds.
+ const all=layers.flatMap(l=>l.rows)
+ const right=Math.max(...all.map(row=>row.findLastIndex(c=>c!=='.')+1))
+ const left=Math.min(...all.map(row=>row.findIndex(c=>c!=='.')).filter(x=>x>=0))
+ const bottom=Math.max(...layers.map(l=>l.rows.findLastIndex(row=>row.some(c=>c!=='.'))+1))
+ const top=Math.min(...layers.map(l=>l.rows.findIndex(row=>row.some(c=>c!=='.'))).filter(y=>y>=0))
+ if(right-left>size||bottom-top>size)throw Error('Visible pixels exceed the requested canvas.')
+ const x0=Math.max(0,right-size),y0=Math.max(0,bottom-size)
+ let repaired=0
+ return {palette,layers:layers.map(({name,rows})=>({name,rows:rows.slice(y0,y0+size).map((row,y)=>
+   row.slice(x0,x0+size).map((c,x)=>{
+     if(c!=='?')return c
+     const around=[row[x+x0-1],row[x+x0+1],rows[y+y0-1]?.[x+x0],rows[y+y0+1]?.[x+x0]]
+     const votes=around.filter(v=>v&&symbols.includes(v))
+     const best=votes.filter(v=>votes.filter(a=>a===v).length>=2)
+     if(++repaired>Math.max(4,size)||!best.length||new Set(best).size!==1)throw Error('Undefined palette key without a reliable neighboring color. Retry this sprite.')
+     return best[0]
+   }).join(''))}))}
+}
 export async function assemble(size:number,d:Drawing,signal:AbortSignal){
  const exe=executable()
  if(!exe)throw Error('Install Aseprite or configure ASEPRITE_PATH and restart the office.')
@@ -90,11 +132,11 @@ export function pixelRenderer(work:Work,project:string,size:number,saveId:(id:st
    const dir=mkdtempSync(join(tmpdir(),'pine-layout-'))
    try{
      const prompt=['Design one native '+size+' by '+size+' pixel inventory sprite. Return only JSON. No tools, code, files or image generation.',
-       'Use 4-32 distinct #RRGGBB palette entries. Use 2-5 named transparent layers bottom to top. Each layer has rows of characters starting at top left. Dot is transparent. Palette indices in order: '+symbols+'. Omit trailing dots or empty bottom rows. No spaces. Keep all pixels inside the canvas.',
-       'Example format {"palette":["#442233","#dd3344"],"layers":[{"name":"Outline","rows":["....","..111"]},{"name":"Fill","rows":["....","...2"]}]}',
+       'Use a palette object of 4-24 distinct #RRGGBB values keyed by individual uppercase letters. Define every letter before using it. Avoid O and I. Use 2-5 named transparent layers bottom to top. Each layer has rows of characters starting at top left. Dot is transparent. Use ONLY letters defined in your palette and dots. No digits. Omit trailing dots or empty bottom rows. No spaces. Keep all pixels inside the canvas.',
+       'Example format {"palette":{"A":"#442233","B":"#dd3344","C":"#ffaabb","D":"#aa2222"},"layers":[{"name":"Outline","rows":["....","..AAA"]},{"name":"Fill","rows":["....","...B"]}]}',
        'Match the scale, highlights, silhouette, outline and colors of references where applicable. Reference metrics: '+JSON.stringify(refs),brief].join('\n')
      const result=await work.run(dir,prompt,signal,(_,u)=>{if(u)usage(u)},false,images.length?uri(images.at(-1)!):undefined,model)
-     const drawing=structured(result) as Drawing
+     const drawing=normalizeDrawing(size,structured(result))
      const {bytes,source}=await assemble(size,drawing,signal)
      const id=digest(source)
      work.db.put('pixel-source:'+project+':'+id,source.toString('base64'))

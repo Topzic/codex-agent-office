@@ -234,6 +234,7 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
          db.put(k+':verified',true)
        }catch(e){
          item.error=(e as Error).message.slice(0,500)
+         if(batch.pixel&&!stop.signal.aborted)continue
          for(const r of requests)if(r.item.busy&&r.item!==item)r.item.error='Not started. Resolve the earlier issue, then retry only missing images.'
          break
        }finally{delete item.busy;persist()}

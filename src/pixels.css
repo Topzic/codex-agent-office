@@ -9,3 +9,6 @@
 .pixel-colors{gap:2px}
 .pixel-colors i{width:14px;height:14px;border-radius:3px}
 .pixel-sizes button[aria-pressed=true]{background:#ffcf85;color:#132920}
+
+.pixel-progress{display:grid;gap:5px;font-size:14px;color:#c1e8d6}
+.pixel-progress progress{width:100%;accent-color:#81d3a6;height:10px}
