@@ -6,6 +6,7 @@ import type {ArtBatch,ArtItem,ArtStudioState,ArtVersion} from './artTypes'
 import type {Task} from './domain'
 import ArtViewer,{ArtModal,type Slide} from './ArtViewer'
 import './artStudio.css'
+import {pixelGroups} from './pixelGroups'
 import {PixelSettings,PixelPreview} from './PixelStudio'
 
 type Props={pixel?:boolean;project:string;initial?:string;task?:Task;tasks:Task[];inspect:(t:Task)=>Promise<void>;action:Action}
@@ -252,6 +253,7 @@ function Review({batch,studio,project,run,busy,handoff,fail,chat}:ReviewProps){
    {proposal&&<ArtModal name="Artwork permission" close={()=>propose(undefined)}>
      <div className="art-stack art-warning">
        <strong><TriangleAlert/>Allow {author} to generate {proposal.length} {proposal.length===1?'image':'images'}?</strong>
+       {batch.pixel&&<small>Planned Codex requests · {pixelGroups(proposal.map(req=>({item:batch.items.find(i=>i.id===req.item)!,version:req.version})),batch.pixel).length}. Related sprites can share colors and layers. Revisions run individually.</small>}
        <p>Generation uses your Codex allowance. The creative brief, style, selected images, notes and references will be sent to Codex. Results stay in your private gallery. Original files and existing approvals stay unchanged.</p>
        {batch.menu&&proposal.some(req=>req.item!==batch.items[0].id)&&<small>The approved first scene is sent with the project references to keep the remaining scenes consistent.</small>}
        {proposal.map(req=>{

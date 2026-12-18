@@ -1,3 +1,4 @@
+import {planSprites} from './pixelGroups.ts'
 import {pixelRenderer,pixelSize,executable,inspectPixels,openCopy} from './pixels.ts'
 import {randomUUID} from 'node:crypto'
 import type {ArtBatch,ArtItem,ArtStudioState} from '../src/artTypes.ts'
@@ -202,6 +203,7 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
      return {item,version,note:req.note?value(req.note,2000):''}
    })
    if(!requests.length||new Set(requests.map(x=>x.item.id)).size!==requests.length)throw Error('Select each image once.')
+   const plans=batch.pixel?planSprites(work,batch.pixel,requests,batch.brief,batch.style):undefined
    const refs=batch.hashes.map(hash=>stored(db,p.id,hash))
    const stop=chat?.stop??new AbortController()
    work.jobs.set(job,{project:p.id,stop})
@@ -219,15 +221,17 @@ export async function art(work:Work,b:Record<string,any>,render:Generate=generat
            'Project art direction: '+batch.style,'Collection: '+batch.brief,'Subject: '+item.name,
            sample?'The approved first illustration follows the project references. Match its style.':'',
            version?'The last image is the version to revise. Preserve unaffected details. Revision: '+note:'Additional direction: '+note].filter(Boolean).join('\n')
+         const group=plans?.get(item.id)
          let sourceId:string|undefined
-         const produce=batch.pixel?pixelRenderer(work,p.id,batch.pixel,id=>{sourceId=id}):render
+         const produce=batch.pixel?pixelRenderer(work,p.id,batch.pixel,id=>{sourceId=id},group?.design):render
          const result=await produce(prompt,images,p.models?.[artist],stop.signal,usage=>{
-           const log:Entry={at:Date.now(),by:'System',employee:artist,text:'Artwork production · '+item.name,usage,metrics:{stage:'writing',taskId:batch.task}}
+           const log:Entry={at:Date.now(),by:'System',employee:artist,text:'Artwork production · '+(group?.label??item.name),usage,metrics:{stage:'writing',taskId:batch.task}}
            if(batch.task&&!db.task(batch.task).chatId){const t=db.task(batch.task);t.log.push(log);work.persist(t)}
            else db.put('artUsage:'+p.id,[...db.get<Entry[]>('artUsage:'+p.id,[]),log])
          })
          const metrics=batch.pixel?inspectPixels(result,batch.pixel):undefined
          const info=storeImage(db,p.id,batch.menu?menuFrame(result):result)
+         if(group&&batch.items.some(other=>other!==item&&other.versions.some(v=>v.hash===info.hash)))throw Error('Duplicate sprite in the set. Retry just this item.')
          if(item.versions.some(v=>v.hash===info.hash))throw Error('The result was identical. Your previous versions are safe. Try more specific feedback.')
          item.versions.push({...info,id:randomUUID(),at:Date.now(),...(metrics?{colors:metrics.palette,bounds:metrics.bounds,sourceId}:{}),note,source:'codex',basedOn:version?.id})
          if(item.decision==='skip')item.decision='pending'

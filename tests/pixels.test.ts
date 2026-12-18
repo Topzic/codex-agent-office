@@ -1,4 +1,6 @@
 import test from 'node:test'
+import {pixelGroups} from '../src/pixelGroups.ts'
+import {expandSprite} from '../server/pixelGroups.ts'
 import assert from 'node:assert/strict'
 import {mkdtempDisposableSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -49,13 +51,21 @@ test('Aseprite renders a layered sample and waits for approval before the next s
   const approved=await call('decide',{batch:batch.id,revision:saved.revision,item:first.id,decision:'approved',version:v.id})
   const valid=service.work.run
   let attempts=0
-  service.work.run=async(...args)=>++attempts===1?'{}':valid(...args)
+  service.work.run=async(...args)=>{
+    if(++attempts>1)return valid(...args)
+    args[3]('done',{input:100,output:50})
+    return JSON.stringify({palette:{A:'#332211',B:'#ff0000',C:'#0000ff',D:'#998855'},
+      parts:{base:{name:'Plate',rows:['AAAAAAA','AAAAAAA','AAAAAAA']}},
+      sprites:[{id:2,layers:['base',{name:'Detail',rows:['.BCD']}]},{id:1,layers:['missing','base']}]})
+  }
   const result=(await call('generate',{batch:batch.id,revision:approved.batches[0].revision,confirm:true,items:saved.items.slice(1).map(i=>({item:i.id}))})).batches[0]
-  assert.match(result.items[1].error!,/palette/)
+  assert.equal(attempts,1)
+  assert.equal(service.db.get<unknown[]>('artUsage:'+project,[]).length,1)
+  assert.match(result.items[1].error!,/shared layer/)
   assert.equal(result.items[2].versions.length,1)
   assert.equal(result.items[0].selected,v.id)
   const retry=(await call('generate',{batch:batch.id,revision:result.revision,confirm:true,items:[{item:result.items[1].id}]})).batches[0]
-  assert.equal(attempts,3)
+  assert.equal(attempts,2)
   assert.equal(retry.items[1].versions.length,1)
   assert.equal(retry.items[2].versions[0].id,result.items[2].versions[0].id)
  }finally{service.db.close()}
@@ -67,4 +77,21 @@ test('normalizes keyed palettes and repairs only supported gaps',()=>{
  assert.throws(()=>make('ROB'),/neighbor/)
  assert.equal(make('..'+'R'.repeat(32)),'1'.repeat(32))
  assert.throws(()=>make('R'.repeat(33)),/exceed/)
+})
+
+test('request groups respect canvas limits, related subjects and revision boundaries',()=>{
+ const rows=['Lake','Spring','Berry Pie','Apple Pie','Meat Pie'].map(name=>({item:{name}}))
+ assert.deepEqual(pixelGroups(rows,32).map(g=>g.length),[2,3])
+ assert.ok(pixelGroups(rows,48).every(g=>g.length<=2))
+ assert.equal(pixelGroups(rows,64).length,5)
+ assert.deepEqual(pixelGroups([rows[0],{...rows[1],version:'prior'},...rows.slice(2)],32).map(g=>g.length),[1,1,3])
+})
+test('named reusable layers expand independently and reject duplicate response IDs',()=>{
+ const layer={name:'Base',rows:['AA']}
+ const data={palette:{A:'#112233',B:'#ffff00'},parts:{base:layer},sprites:[
+   {id:1,layers:['base',{name:'Light',rows:['B']}]},{id:2,layers:['base',{name:'Shade',rows:['.B']}]}]}
+ const a=expandSprite(32,data,1),b=expandSprite(32,data,2)
+ assert.deepEqual(a.layers[0],b.layers[0])
+ assert.notDeepEqual(a.layers[1],b.layers[1])
+ assert.throws(()=>expandSprite(32,{...data,sprites:[...data.sprites,data.sprites[1]]},2),/ambiguous/)
 })

@@ -221,6 +221,10 @@ The office uses the current team, chat phase, names and work descriptions to ani
 
 ## Pixel Art Studio
 
+The confirmation shows how many Codex requests are planned. After sample approval, new sprites can share a palette and reusable layers in groups of up to four through 32×32 and two through 48×48. Larger sprites and revisions run individually. Each sprite keeps its own editable source and review history.
+
+In one comparison using the same brief and approved reference for 13 native 32×32 food sprites, grouping reduced requests from 13 to 4 and total input plus output tokens from 171,853 to 59,866 (including cached input). Excluding cached input, the totals were 63,693 and 26,586. The grouped run took 408.5 seconds. The earlier run spanned 621.5 seconds between first and last completions, excluding time spent generating its first sprite. These are observations from one pair of runs. Inspect the results at actual size because shared designs can change individual details.
+
 Open **Settings → Plugins → Pixel Art Studio** with a project selected. Enabling this plugin also enables the shared Artwork production gallery. For generation, choose a team with an Art department and install Aseprite locally. Pinewater searches the standard Windows install, Steam and a Desktop source build. For another location set the ASEPRITE_PATH environment variable to the absolute executable path before starting the office. Restart the office service after updating the app.
 
 1. Save optional style notes and up to six project-relative reference PNG paths. Each batch snapshots its settings. References supply color frequencies and visible bounds. The latest image is also passed to the model, with an approved sample or revision taking priority.

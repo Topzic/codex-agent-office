@@ -126,22 +126,26 @@ export function openCopy(bytes:Buffer){
  const child=spawn(exe,[file],{cwd:dir,stdio:'ignore',env:{...process.env,APPDATA:dir}})
  return new Promise<void>((resolve,reject)=>{child.once('error',reject);child.once('spawn',()=>{child.unref();resolve()})})
 }
-export function pixelRenderer(work:Work,project:string,size:number,saveId:(id:string)=>void):Generate{
+export function pixelRenderer(work:Work,project:string,size:number,saveId:(id:string)=>void,design?:import('./pixelGroups.ts').Design):Generate{
  return async (brief,images,model,signal,usage)=>{
-   const refs=images.map(b=>inspectPixels(b))
-   const dir=mkdtempSync(join(tmpdir(),'pine-layout-'))
-   try{
-     const prompt=['Design one native '+size+' by '+size+' pixel inventory sprite. Return only JSON. No tools, code, files or image generation.',
-       'Use a palette object of 4-24 distinct #RRGGBB values keyed by individual uppercase letters. Define every letter before using it. Avoid O and I. Use 2-5 named transparent layers bottom to top. Each layer has rows of characters starting at top left. Dot is transparent. Use ONLY letters defined in your palette and dots. No digits. Omit trailing dots or empty bottom rows. No spaces. Keep all pixels inside the canvas.',
-       'Example format {"palette":{"A":"#442233","B":"#dd3344","C":"#ffaabb","D":"#aa2222"},"layers":[{"name":"Outline","rows":["....","..AAA"]},{"name":"Fill","rows":["....","...B"]}]}',
-       'Match the scale, highlights, silhouette, outline and colors of references where applicable. Reference metrics: '+JSON.stringify(refs),brief].join('\n')
-     const result=await work.run(dir,prompt,signal,(_,u)=>{if(u)usage(u)},false,images.length?uri(images.at(-1)!):undefined,model)
-     const drawing=normalizeDrawing(size,structured(result))
-     const {bytes,source}=await assemble(size,drawing,signal)
-     const id=digest(source)
-     work.db.put('pixel-source:'+project+':'+id,source.toString('base64'))
-     saveId(id)
-     return bytes
-   }finally{rmSync(dir,{recursive:true,force:true})}
+   const draw=async()=>{
+     const refs=images.map(b=>inspectPixels(b))
+     const dir=mkdtempSync(join(tmpdir(),'pine-layout-'))
+     try{
+       const prompt=['Design one native '+size+' by '+size+' pixel inventory sprite. Return only JSON. No tools, code, files or image generation.',
+         'Use a palette object of 4-24 distinct #RRGGBB values keyed by individual uppercase letters. Define every letter before using it. Avoid O and I. Use 2-5 named transparent layers bottom to top. Each layer has rows of characters starting at top left. Dot is transparent. Use ONLY letters defined in your palette and dots. No digits. Omit trailing dots or empty bottom rows. No spaces. Keep all pixels inside the canvas.',
+         'Example format {"palette":{"A":"#442233","B":"#dd3344","C":"#ffaabb","D":"#aa2222"},"layers":[{"name":"Outline","rows":["....","..AAA"]},{"name":"Fill","rows":["....","...B"]}]}',
+         'Match the scale, highlights, silhouette, outline and colors of references where applicable. Reference metrics: '+JSON.stringify(refs),brief].join('\n')
+       const result=await work.run(dir,prompt,signal,(_,u)=>{if(u)usage(u)},false,images.length?uri(images.at(-1)!):undefined,model)
+       return normalizeDrawing(size,structured(result))
+     }finally{rmSync(dir,{recursive:true,force:true})}
+   }
+   const drawing=design?await design(images,model,signal,usage):await draw()
+   signal.throwIfAborted()
+   const {bytes,source}=await assemble(size,drawing,signal)
+   const id=digest(source)
+   work.db.put('pixel-source:'+project+':'+id,source.toString('base64'))
+   saveId(id)
+   return bytes
  }
 }

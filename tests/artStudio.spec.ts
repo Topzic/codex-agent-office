@@ -76,6 +76,9 @@ test('pixel gallery retries only missing failures and updates while generation i
  const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click()
  for(const name of ['Settings','Plugins','Pixel Art Studio'])await click(name)
  await expect(page.locator('.pixel-progress')).toContainText('1 of 3 ready · 1 failed · 1 remaining')
+ await click('Generate 2 previews · uses Codex')
+ await expect(page.getByText(/Planned Codex requests · 1/)).toBeVisible()
+ await click('Decline')
  await click('Retry 1 failed sprite · uses Codex')
  await click('Approve and proceed')
  try{
